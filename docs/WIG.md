@@ -1,0 +1,589 @@
+# The Wig Language
+
+Wig is a small, Zig-like language for writing carts for the `wex` fantasy
+console. It is deliberately limited: every value is a 32-bit integer, there are
+no user-defined types, and the wex host API is available without declarations.
+
+The reference implementation lives under `wig/src/` (the CLI entry point is
+`main.zig`). It lowers Wig to WAT
+and also encodes the WebAssembly binary directly; `--wat` writes the
+intermediate WAT when it is useful.
+
+This document describes the language as implemented.
+
+## 1. Source files
+
+- Wig source files use the `.wig` extension.
+- A source file is a sequence of top-level items.
+- Source is read as UTF-8 bytes. Identifiers are ASCII only.
+- Whitespace separates tokens.
+- A line comment starts with `//` and runs to the end of the line. There are no
+  block comments.
+
+## 2. Lexical structure
+
+### 2.1 Identifiers
+
+```text
+identifier = (ASCII letter | "_") , { ASCII letter | digit | "_" }
+```
+
+Identifiers are case-sensitive. The following words are reserved and cannot be
+used as identifiers:
+
+```text
+const var fn export extern if else while return break continue
+true false and or not wex
+```
+
+Type names such as `i32` are contextual, not reserved.
+
+### 2.2 Integer literals
+
+Integer literals are written in decimal or hexadecimal:
+
+```wig
+0  42  1_000  0xFF  0xDEAD_BEEF
+```
+
+Underscores are ignored. Literals are stored internally as 64-bit values and
+must fit in an `i32` when used in generated WebAssembly.
+
+### 2.3 String literals
+
+Strings are double-quoted byte sequences:
+
+```wig
+"HELLO"
+"line one\nline two"
+"\x01\x02\x03"
+```
+
+Supported escapes are `\n`, `\t`, `\r`, `\0`, `\\`, `\"` and `\xNN` with two
+hexadecimal digits. A string may not contain a raw newline. Non-ASCII source
+bytes are preserved.
+
+Every string literal is stored in linear memory followed by a NUL byte, and the
+expression evaluates to its `i32` memory address. Identical strings share one
+data segment.
+
+### 2.4 Operators and punctuation
+
+```text
+( ) { } : ; , = + - * / % < > !
+== != <= >= && || += -= *= /=
+```
+
+## 3. Types and values
+
+The only runtime value type is `i32`, a signed 32-bit integer. The type names
+`i32`, `u32` and `bool` are accepted in annotations and all map to the same
+`i32` representation. `u32` does not currently enable unsigned operations.
+
+`void` is meaningful only as a function result type. Parameter types may not be
+void; a `void` annotation on a variable or constant is parsed but has no effect.
+
+Type annotations on variables are optional and do not change representation.
+
+## 4. Program structure
+
+A program consists of top-level items:
+
+```ebnf
+program = { item } ;
+item    = const_decl | global_var | function ;
+```
+
+At least one function is normally required for a useful cart.
+
+### 4.1 Constants
+
+```wig
+const TILE = 16;
+const MASK: i32 = 0xFF;
+```
+
+Constants are evaluated at compile time in source order. A constant
+initializer may use integer literals, earlier constants, `wex` constants and
+constant operators. Forward references to later constants are not supported.
+
+Top-level constants are compile-time values; they do not occupy WebAssembly
+memory or globals.
+
+### 4.2 Global variables
+
+```wig
+var score: i32 = 0;
+var timer;
+```
+
+Globals are mutable `i32` values. Their initializer must be a constant
+expression. If omitted, the initial value is zero. Global variables live for the
+whole lifetime of the cart.
+
+### 4.3 Functions
+
+```wig
+fn add(a: i32, b: i32) i32 {
+    return a + b;
+}
+
+export fn update() void {
+    // ...
+}
+```
+
+- Parameters must have a type and are always `i32` values.
+- The result type may be written after a colon (`: i32`) or directly after the
+  parameter list (`i32`), matching Zig style. If omitted, the result is `void`.
+- `export fn` exports the function under its source name. Ordinary functions
+  are internal.
+- Functions may be declared in any order and may call each other recursively.
+- A non-exported function is not visible to the host.
+
+For a wex cart, export the entry points the console expects:
+
+```wig
+export fn boot() void { }
+export fn update() void { }
+```
+
+### 4.4 External functions
+
+```wig
+extern fn tone(freq: i32, duration: i32, volume: i32, flags: i32) void;
+```
+
+An `extern fn` declares a host import from WebAssembly module `"env"` with the
+source name as the import field. It has no body and ends with `;`. The import is
+only emitted if the function is actually called.
+
+The standard wex API is already built in, so carts do not need to declare it.
+
+## 5. Statements
+
+Statements appear inside blocks `{ ... }`.
+
+```ebnf
+statement =
+      local_var
+    | if_statement
+    | while_statement
+    | return_statement
+    | break_statement
+    | continue_statement
+    | assignment
+    | expression_statement
+    | block
+    | ";" ;
+```
+
+### 5.1 Local variables
+
+```wig
+var x: i32 = 10;
+var y;
+```
+
+Local variables are scoped to the enclosing block. Without an initializer they
+start at zero. A local may shadow a name from an outer scope; redeclaring the
+same name in the same scope is an error.
+
+### 5.2 Assignment
+
+```wig
+x = 10;
+x += 2;
+x -= 1;
+x *= 3;
+x /= 2;
+```
+
+The target must be a single identifier naming a mutable local or global.
+Assignment to a constant is an error. There is no `%=` compound assignment and
+no assignment expression.
+
+### 5.3 `if`
+
+```wig
+if (score > 100) {
+    level = 2;
+} else if (score > 50) {
+    level = 1;
+} else {
+    level = 0;
+}
+```
+
+The condition is any `i32`; zero is false and any non-zero value is true.
+Parentheses around the condition are optional.
+
+### 5.4 `while`
+
+```wig
+while (i < 10) {
+    i += 1;
+}
+```
+
+The condition is checked before every iteration. `break` exits the nearest
+enclosing loop; `continue` jumps back to the loop's condition check.
+
+### 5.5 `return`
+
+```wig
+return;
+return value;
+```
+
+A `void` function may use `return;`. A non-void function must return a value.
+Using the wrong form is a compile error.
+
+The compiler does not prove that every path returns. If execution falls off the
+end of a non-void function, the generated `unreachable` instruction traps.
+
+### 5.6 Blocks and empty statements
+
+A bare block introduces a scope:
+
+```wig
+{
+    var temporary = 1;
+}
+```
+
+A lone `;` is a no-op.
+
+## 6. Expressions
+
+Expressions produce `i32` values, except calls to `void` functions.
+
+### 6.1 Primary expressions
+
+```wig
+42
+0xFF
+"hello"
+true
+false
+name
+foo(1, 2)
+(1 + 2)
+```
+
+`true` is `1` and `false` is `0`.
+
+### 6.2 Unary operators
+
+```wig
+-x
+!x
+not x
+```
+
+`-` negates. `!` and `not` produce `1` when the operand is zero, otherwise `0`.
+
+### 6.3 Binary operators
+
+From lowest to highest precedence:
+
+| Precedence | Operators |
+| --- | --- |
+| 1 | `or`, \|\| |
+| 2 | `and`, && |
+| 3 | `==`, `!=` |
+| 4 | `<`, `<=`, `>`, `>=` |
+| 5 | `+`, `-` |
+| 6 | `*`, `/`, `%` |
+
+All binary operators are left-associative.
+
+`and`/`&&` and `or`/`||` short-circuit and always produce `0` or `1`.
+Comparisons are signed and produce `0` or `1`.
+
+Arithmetic uses WebAssembly `i32` semantics: operations wrap modulo 2^32.
+Division truncates toward zero and remainder takes the sign of the dividend.
+Division or remainder by zero traps at runtime.
+
+### 6.4 Function calls
+
+```wig
+add(1, 2)
+wex.cls(0)
+update()
+```
+
+Arguments are evaluated left to right and are passed on the WebAssembly stack.
+The number of arguments must match the function declaration.
+
+A `void` call may be used as an expression statement. A `void` value may not be
+used as an operand, argument, initializer or return value.
+
+## 7. Scopes and name resolution
+
+- Function bodies, `if` branches, `while` bodies and bare blocks each introduce
+  a scope.
+- Parameters belong to the function body's outer scope.
+- Lookup proceeds from the innermost scope outward, then globals and constants.
+- Local variables may shadow parameters and globals in nested scopes.
+- Functions have their own namespace: a function name does not conflict with a
+  variable of the same name.
+- The `wex` namespace is reserved and is not a normal variable.
+
+## 8. Built-in wex API
+
+The wex API is reached through the reserved `wex` namespace. There is no import
+declaration. The current list is also available from `wig builtins`.
+
+For example:
+
+```wig
+wex.cls(0)
+wex.pal(0, 0x0B1020)
+if (wex.btn(wex.LEFT) != 0) { }
+```
+
+The following functions are imported from `"env"` when called:
+
+```text
+wex.cls(color: i32) void
+wex.pset(x: i32, y: i32, color: i32) void
+wex.rect(x: i32, y: i32, w: i32, h: i32, color: i32) void
+wex.circ(x: i32, y: i32, r: i32, color: i32) void
+wex.line(x0: i32, y0: i32, x1: i32, y1: i32, color: i32) void
+wex.tri(x1: i32, y1: i32, x2: i32, y2: i32, x3: i32, y3: i32, color: i32) void
+wex.blit(data: i32, x: i32, y: i32, w: i32, h: i32, key: i32) void
+wex.pal(index: i32, rgb: i32) void
+wex.text(s: i32, x: i32, y: i32, color: i32) void
+wex.btn(button: i32) i32
+wex.btnp(button: i32) i32
+wex.mx() i32
+wex.my() i32
+wex.mbtn(button: i32) i32
+```
+
+The following constants are predefined:
+
+```text
+wex.WIDTH = 320    wex.HEIGHT = 180
+wex.LEFT = 0       wex.RIGHT = 1
+wex.UP = 2         wex.DOWN = 3
+wex.Z = 4          wex.X = 5
+```
+
+A string literal can be passed wherever the host expects a pointer, including
+`wex.text` and `wex.blit`. See `wig/examples/tour.wig` for a cart that uses every
+wex function and constant.
+
+## 9. Memory and strings
+
+A Wig module gets one 64 KiB WebAssembly memory page when it contains at least
+one string literal. Strings are placed starting at offset `0`, each followed by
+a NUL terminator, and identical strings are deduplicated. The total string data
+must fit within 64 KiB.
+
+There are no arrays, pointers or memory load/store instructions in the language
+itself. A string literal is the only way to obtain a memory address.
+
+## 10. Complete grammar
+
+EBNF notation: `{ x }` means zero or more repetitions, `[ x ]` means optional,
+`|` means choice, and adjacent items are concatenated.
+
+```ebnf
+program     = { item } EOF ;
+item        = const_decl | global_var | function ;
+
+const_decl  = "const" IDENT [ ":" type ] "=" expr ";" ;
+global_var  = "var" IDENT [ ":" type ] [ "=" expr ] ";" ;
+
+function    = [ "export" ] "fn" IDENT "(" [ params ] ")" [ result ] block
+            | "extern" "fn" IDENT "(" [ params ] ")" [ result ] ";" ;
+params      = param { "," param } ;
+param       = IDENT ":" type ;
+result      = ":" type | type ;
+
+type        = "i32" | "u32" | "bool" | "void" ;
+
+block       = "{" { statement } "}" ;
+
+statement   = local_var
+            | if_statement
+            | while_statement
+            | return_statement
+            | "break" ";"
+            | "continue" ";"
+            | assignment
+            | expr_statement
+            | block
+            | ";" ;
+
+local_var   = "var" IDENT [ ":" type ] [ "=" expr ] ";" ;
+
+if_statement = "if" expr block [ "else" ( if_statement | block ) ] ;
+while_statement = "while" expr block ;
+return_statement = "return" [ expr ] ";" ;
+
+assignment  = IDENT ( "=" | "+=" | "-=" | "*=" | "/=" ) expr ";" ;
+expr_statement = expr ";" ;
+
+expr        = or_expr ;
+or_expr     = and_expr { ( "or" | "||" ) and_expr } ;
+and_expr    = equality { ( "and" | "&&" ) equality } ;
+equality    = comparison { ( "==" | "!=" ) comparison } ;
+comparison  = additive { ( "<" | "<=" | ">" | ">=" ) additive } ;
+additive    = multiplicative { ( "+" | "-" ) multiplicative } ;
+multiplicative = unary { ( "*" | "/" | "%" ) unary } ;
+unary       = ( "-" | "!" | "not" ) unary | primary ;
+
+primary     = INT
+            | STRING
+            | "true"
+            | "false"
+            | wex_access
+            | IDENT [ "(" [ expr { "," expr } ] ")" ]
+            | "(" expr ")" ;
+
+wex_access  = "wex" "." IDENT [ "(" [ expr { "," expr } ] ")" ] ;
+```
+
+## 11. Examples
+
+A small wex cart:
+
+```wig
+var x: i32 = 160;
+var y: i32 = 90;
+var dx: i32 = 2;
+var dy: i32 = 1;
+
+export fn boot() void {
+    wex.pal(0, 0x0B1020);
+    wex.pal(10, 0x5FC9F8);
+    wex.pal(12, 0xF4F4F4);
+}
+
+export fn update() void {
+    wex.cls(0);
+
+    x += dx;
+    y += dy;
+
+    if (x < 8 or x > wex.WIDTH - 8) {
+        dx = 0 - dx;
+    }
+    if (y < 24 or y > wex.HEIGHT - 8) {
+        dy = 0 - dy;
+    }
+
+    wex.circ(x, y, 6, 10);
+    wex.text("WIG ON WEX", 116, 4, 12);
+
+    if (wex.btnp(wex.Z) != 0) {
+        dx = 0 - dx;
+        dy = 0 - dy;
+    }
+}
+```
+
+A pure function:
+
+```wig
+fn fact(n: i32) i32 {
+    var result: i32 = 1;
+    while (n > 1) {
+        result *= n;
+        n -= 1;
+    }
+    return result;
+}
+
+export fn test_fact() i32 {
+    return fact(5);
+}
+```
+
+## 12. Compiler
+
+Build the compiler with:
+
+```sh
+cd wig
+zig build
+```
+
+Compile a cart:
+
+```sh
+./zig-out/bin/wig examples/bounce.wig -o examples/bounce.wasm
+```
+
+Write the intermediate WAT as well:
+
+```sh
+./zig-out/bin/wig examples/bounce.wig -o examples/bounce.wasm --wat examples/bounce.wat
+```
+
+Print WAT to standard error:
+
+```sh
+./zig-out/bin/wig examples/bounce.wig -o /tmp/bounce.wasm --print-wat
+```
+
+Check a source file without writing any output:
+
+```sh
+./zig-out/bin/wig check examples/bounce.wig
+```
+
+Print the built-in wex API:
+
+```sh
+./zig-out/bin/wig builtins
+```
+
+Create a starter cart:
+
+```sh
+./zig-out/bin/wig init mygame
+# writes mygame.wig
+```
+
+Vim/Neovim syntax highlighting and completion for `wex.*` are provided by
+`wig/editors/wig.vim`. After `wex.`, `<Tab>` opens completion, `<Tab>`/`<S-Tab>`
+move through the list and `<CR>` accepts. The file also maps `§` to show the
+signature under the cursor.
+
+Cross-compile the compiler for a Wii running NetBSD:
+
+```sh
+zig build -Dtarget=powerpc-netbsd.11.0 -Dcpu=750 -Doptimize=ReleaseFast
+```
+
+The `Makefile` provides the same tasks:
+
+```sh
+make          # native build
+make install  # install to $(HOME)/.local/bin/wig
+make wii      # cross-build to zig-out/wii/bin/wig
+make test     # check examples and run the Wig smoke test
+make clean
+```
+
+## 13. Limits
+
+Wig intentionally has no:
+
+- floating-point values
+- structs, enums, unions or user-defined types
+- arrays, slices or general pointers
+- string variables or string operations beyond literals
+- `for`, `switch`, `match`, `defer`, `comptime`, exceptions or generics
+- bitwise operators or shifts
+- unsigned arithmetic
+- closures or function values
+- modules or imports other than the built-in wex namespace and `extern fn`
+- local constants
+
+These limits keep both the language and the compiler small enough to run on
+the Wii.

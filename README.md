@@ -1,0 +1,210 @@
+# Wig
+
+**A small, Zig-like language for wex carts.**
+
+Wig compiles `.wig` source directly to WebAssembly. It is intentionally
+minimal: i32 values, functions, globals, locals, control flow and the built-in
+wex host API. There are no structs, arrays, pointers or user-defined types.
+
+> [!NOTE]
+> Wig emits WebAssembly itself. `wat2wasm` is not required; WAT output is
+> available with `--wat` for inspection or debugging.
+
+## Requirements
+
+- Zig 0.17.1 or compatible
+- `make` (optional, for the convenience targets)
+- Vim or Neovim (optional, for editor support)
+
+## Build
+
+```sh
+zig build
+```
+
+The compiler is written to `zig-out/bin/wig`.
+
+Install it into `~/.local/bin`:
+
+```sh
+make install
+```
+
+## Quick start
+
+Create a starter cart:
+
+```sh
+./zig-out/bin/wig init mygame
+```
+
+This writes `mygame.wig` with a small, working wex cart.
+
+Compile it:
+
+```sh
+./zig-out/bin/wig mygame.wig -o mygame.wasm
+```
+
+Check it without writing output:
+
+```sh
+./zig-out/bin/wig check mygame.wig
+```
+
+List the built-in wex API:
+
+```sh
+./zig-out/bin/wig builtins
+```
+
+## CLI
+
+| Command | Purpose |
+| --- | --- |
+| `wig game.wig -o game.wasm` | Compile a cart |
+| `wig game.wig` | Compile to `game.wasm` |
+| `wig game.wig -o game.wasm --wat game.wat` | Also write WAT |
+| `wig game.wig -o game.wasm --print-wat` | Print WAT to stderr |
+| `wig check game.wig` | Parse and compile without writing output |
+| `wig builtins` | Print wex functions and constants |
+| `wig init mygame` | Create `mygame.wig` from the starter cart |
+
+`wig init` refuses to overwrite an existing file. A name ending in `.wig` is
+used as-is; other names get the extension appended.
+
+## Language
+
+```wig
+var x: i32 = 160;
+var dx: i32 = 2;
+
+export fn boot() void {
+    wex.pal(0, 0x101820);
+    wex.pal(10, 0x5FC9F8);
+}
+
+export fn update() void {
+    wex.cls(0);
+
+    x += dx;
+    if (x < 8 or x > wex.WIDTH - 8) {
+        dx = 0 - dx;
+    }
+
+    wex.circ(x, 90, 6, 10);
+    wex.text("WIG", 4, 4, 12);
+
+    if (wex.btnp(wex.Z) != 0) {
+        dx = 0 - dx;
+    }
+}
+```
+
+Supported features include:
+
+- i32 values, `void` function results
+- global and local variables
+- functions, parameters, recursion
+- `if`/`else`, `while`, `break`, `continue`, `return`
+- arithmetic, comparisons, short-circuiting `and`/`or`
+- string literals stored in linear memory
+- the `wex` namespace for the host API
+
+The wex API includes `wex.cls`, `wex.pset`, `wex.rect`, `wex.circ`, `wex.line`,
+`wex.tri`, `wex.blit`, `wex.pal`, `wex.text`, `wex.btn`, `wex.btnp`, `wex.mx`,
+`wex.my` and `wex.mbtn`, plus `wex.WIDTH`, `wex.HEIGHT` and the button constants
+`wex.LEFT` through `wex.X`.
+
+See [`docs/WIG.md`](docs/WIG.md) for the full language specification.
+
+## Examples
+
+- [`examples/bounce.wig`](examples/bounce.wig) - a small bouncing-orb cart
+- [`examples/tour.wig`](examples/tour.wig) - uses every wex builtin
+- [`examples/wig-test.wig`](examples/wig-test.wig) - a pure-Wig smoke test
+
+Compile the examples:
+
+```sh
+./zig-out/bin/wig examples/bounce.wig -o examples/bounce.wasm
+```
+
+## Editor support
+
+[`editors/wig.vim`](editors/wig.vim) provides Vim/Neovim support:
+
+- `.wig` filetype detection
+- syntax highlighting
+- `wex.*` completion: `<Tab>` after `wex.`, `<Tab>`/`<S-Tab>` to move,
+  `<CR>` to accept
+- `§` on a function name to show its signature
+
+Source it directly:
+
+```vim
+:source /path/to/wig/editors/wig.vim
+```
+
+Or symlink it into `ftplugin` with a separate filetype detection file:
+
+```sh
+mkdir -p ~/.config/nvim/ftdetect ~/.config/nvim/ftplugin
+ln -sf /path/to/wig/editors/wig.vim ~/.config/nvim/ftplugin/wig.vim
+echo 'autocmd BufRead,BufNewFile *.wig setfiletype wig' \
+  > ~/.config/nvim/ftdetect/wig.vim
+```
+
+For the Wii's Vim, use `~/.vim/ftdetect` and `~/.vim/ftplugin`.
+
+## Cross-compiling for the Wii
+
+Wig can be cross-compiled for NetBSD on the Wii:
+
+```sh
+zig build -Dtarget=powerpc-netbsd.11.0 -Dcpu=750 -Doptimize=ReleaseFast
+```
+
+Or:
+
+```sh
+make wii
+```
+
+The result is written to `zig-out/wii/bin/wig`.
+
+## Make targets
+
+| Target | Purpose |
+| --- | --- |
+| `make` | Native build |
+| `make install` | Install to `$(HOME)/.local/bin/wig` |
+| `make wii` | Cross-build for `powerpc-netbsd`, CPU 750 |
+| `make test` | Check examples and run the Wig smoke test |
+| `make fmt` | Run `wzl -w`, then `zig fmt` |
+| `make clean` | Remove `zig-out` and `.zig-cache` |
+
+## Project layout
+
+```
+.
+├── build.zig
+├── Makefile
+├── docs/
+│   └── WIG.md
+├── editors/
+│   └── wig.vim
+├── examples/
+│   ├── bounce.wig
+│   ├── tour.wig
+│   └── wig-test.wig
+└── src/
+    ├── main.zig       CLI driver
+    ├── common.zig     Shared context and tokens
+    ├── lexer.zig      Lexer
+    ├── ast.zig        AST types
+    ├── parser.zig     Parser
+    ├── wex_api.zig    wex builtin definitions
+    ├── wasm.zig       Binary encoding helpers
+    └── compiler.zig   WAT generation and WASM encoding
+```
