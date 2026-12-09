@@ -422,6 +422,18 @@ h1 {
   color: var(--link);
 }
 
+/* On wide screens the outline sits beside the start of the reference text;
+   on narrow ones it stays above it. */
+@media (min-width: 900px) {
+  .toc {
+    float: right;
+    width: 360px;
+    margin: 0 0 1.6em 2em;
+    columns: 1;
+    column-gap: 0;
+  }
+}
+
 .language h2:first-child {
   margin-top: 0;
 }
