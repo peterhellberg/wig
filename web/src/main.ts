@@ -162,7 +162,6 @@ async function get(path: string): Promise<Response> {
 }
 
 function resolveWorkPath(
-  command: string,
   ctx: HostCommandContext,
   name: string,
   work: MemoryFs,
@@ -171,12 +170,12 @@ function resolveWorkPath(
   const target = decodeURIComponent(new URL(name, `file://${cwd}`).pathname);
 
   if (!target.startsWith(`${WIG_ROOT}/`)) {
-    throw new Error(`${command}: only files under ${WIG_ROOT} can be used`);
+    throw new Error(`only files under ${WIG_ROOT} can be used`);
   }
 
   const fsPath = target.slice(WIG_ROOT.length);
   if (!work.exists(fsPath)) {
-    throw new Error(`${command}: ${target}: no such file`);
+    throw new Error(`${target}: no such file`);
   }
 
   return { fsPath, target };
@@ -184,7 +183,7 @@ function resolveWorkPath(
 
 async function runCart(ctx: HostCommandContext, work: MemoryFs): Promise<string> {
   const name = ctx.args[0] ?? "bounce.wasm";
-  const { fsPath, target } = resolveWorkPath("run", ctx, name, work);
+  const { fsPath, target } = resolveWorkPath(ctx, name, work);
 
   let loaded: boolean;
   try {
@@ -192,14 +191,14 @@ async function runCart(ctx: HostCommandContext, work: MemoryFs): Promise<string>
   } catch (error) {
     if (String(error).includes("no update() export")) {
       throw new Error(
-        `run: ${target}: no update() export (not a cart); use \`call ${name} <function> [args...]\` instead`,
+        `${target}: no update() export (not a cart); use \`call ${name} <function> [args...]\` instead`,
       );
     }
     throw error;
   }
 
   if (!loaded) {
-    throw new Error(`run: ${target}: the cart was replaced before it started`);
+    throw new Error(`${target}: the cart was replaced before it started`);
   }
 
   if (screenElement instanceof HTMLElement) screenElement.focus();
@@ -208,50 +207,71 @@ async function runCart(ctx: HostCommandContext, work: MemoryFs): Promise<string>
   return `Running ${target} on the canvas.\n`;
 }
 
-async function callExport(ctx: HostCommandContext, work: MemoryFs): Promise<string> {
-  const name = ctx.args[0] ?? "smoke.wasm";
-  const { fsPath, target } = resolveWorkPath("call", ctx, name, work);
-  const fn = ctx.args[1];
-
-  let instance: WebAssembly.Instance;
+async function writeError(
+  ctx: HostCommandContext,
+  message: string,
+): Promise<number> {
+  const writer = ctx.stderr.getWriter();
   try {
-    // The lib types this as Instance for byte input, but engines return
-    // { module, instance } there.
-    const result = (await WebAssembly.instantiate(
-      work.readFile(fsPath),
-    )) as WebAssembly.Instance | { instance: WebAssembly.Instance };
-    instance = result instanceof WebAssembly.Instance ? result : result.instance;
-  } catch (error) {
-    throw new Error(
-      `call: ${target}: ${String(error)} (wex carts need run instead)`,
-    );
+    await writer.write(new TextEncoder().encode(`${message}\n`));
+  } finally {
+    writer.releaseLock();
   }
+  return 1;
+}
 
-  if (!fn) {
-    return `Exports: ${Object.keys(instance.exports).join(" ")}\n`;
-  }
+async function callExport(
+  ctx: HostCommandContext,
+  work: MemoryFs,
+): Promise<string | number> {
+  const name = ctx.args[0] ?? "smoke.wasm";
 
-  const exported = instance.exports[fn];
-  if (typeof exported !== "function") {
-    throw new Error(`call: ${target}: no function export "${fn}"`);
-  }
+  try {
+    const { fsPath, target } = resolveWorkPath(ctx, name, work);
+    const fn = ctx.args[1];
 
-  const args = ctx.args.slice(2).map((arg) => {
-    const value = Number(arg);
-    if (!Number.isFinite(value)) {
-      throw new Error(`call: ${fn}: "${arg}" is not a number`);
+    let instance: WebAssembly.Instance;
+    try {
+      // The lib types this as Instance for byte input, but engines return
+      // { module, instance } there.
+      const result = (await WebAssembly.instantiate(
+        work.readFile(fsPath),
+      )) as WebAssembly.Instance | { instance: WebAssembly.Instance };
+      instance =
+        result instanceof WebAssembly.Instance ? result : result.instance;
+    } catch (error) {
+      throw new Error(`${String(error)} (wex carts need run instead)`);
     }
-    return value;
-  });
 
-  if (args.length !== exported.length) {
-    throw new Error(
-      `call: ${fn}: expects ${exported.length} argument(s), got ${args.length}`,
-    );
+    if (!fn) {
+      return `Exports: ${Object.keys(instance.exports).join(" ")}\n`;
+    }
+
+    const exported = instance.exports[fn];
+    if (typeof exported !== "function") {
+      throw new Error(`${target}: no function export "${fn}"`);
+    }
+
+    const args = ctx.args.slice(2).map((arg) => {
+      const value = Number(arg);
+      if (!Number.isFinite(value)) {
+        throw new Error(`${fn}: "${arg}" is not a number`);
+      }
+      return value;
+    });
+
+    if (args.length !== exported.length) {
+      throw new Error(
+        `${fn}: expects ${exported.length} argument(s), got ${args.length}`,
+      );
+    }
+
+    const result = (exported as (...args: number[]) => unknown)(...args);
+    return `${fn}${result === undefined ? "" : ` = ${String(result)}`}\n`;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return writeError(ctx, `Calling ${name} failed: ${message}`);
   }
-
-  const result = (exported as (...args: number[]) => unknown)(...args);
-  return `${fn}${result === undefined ? "" : ` = ${String(result)}`}\n`;
 }
 
 async function boot(): Promise<void> {
