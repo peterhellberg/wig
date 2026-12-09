@@ -189,6 +189,47 @@ h1 {
   box-shadow: 0 0 0 2px var(--tint-green);
 }
 
+#terminal.unsupported .xterm {
+  display: none;
+}
+
+.terminal-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+.terminal-notice svg {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 16px;
+  color: var(--yellow);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.terminal-notice svg .slash {
+  stroke: var(--red);
+}
+
+.terminal-notice h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.terminal-notice p {
+  max-width: 46ch;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
 .screen-wrap {
   display: grid;
   place-items: center;

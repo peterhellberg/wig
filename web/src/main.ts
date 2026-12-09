@@ -72,6 +72,29 @@ function hasJspi(): boolean {
   );
 }
 
+function showUnsupported(): void {
+  setStatus("This browser can't run the playground");
+
+  const host = document.getElementById("terminal");
+  if (!host) return;
+
+  host.classList.add("unsupported");
+  const notice = document.createElement("div");
+  notice.className = "terminal-notice";
+  notice.setAttribute("role", "status");
+  notice.innerHTML = `
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="6" y="9" width="36" height="25" rx="3" />
+      <path d="M18 41h12M24 34v7" />
+      <path class="slash" d="M9 36 39 7" />
+    </svg>
+    <h2>This browser can't run the playground</h2>
+    <p>The Linux guest needs WebAssembly JSPI, which this browser doesn't support yet.</p>
+    <p>Try a recent desktop browser instead.</p>
+  `;
+  host.append(notice);
+}
+
 async function get(path: string): Promise<Response> {
   const response = await fetch(new URL(path, document.baseURI));
   if (!response.ok) {
@@ -107,10 +130,7 @@ async function runCart(ctx: HostCommandContext, work: MemoryFs): Promise<string>
 
 async function boot(): Promise<void> {
   if (!hasJspi()) {
-    setStatus("This browser can't run the playground");
-    term.writeln(
-      "\r\nThe playground needs WebAssembly JSPI, which this browser does not support.\r\nTry a recent desktop browser instead.\r\n",
-    );
+    showUnsupported();
     return;
   }
 
