@@ -11,24 +11,27 @@ const page = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wig language documentation</title>
 <style>
-  :root { color-scheme: dark; --bg:#070d12; --panel:#101820; --border:#24304a; --fg:#f4f4f4; --muted:#a8b3c5; --accent:#ffe66d; --accent2:#5fc9f8; --code:#b9f6ff; }
+  :root { color-scheme: dark; --bg:#161616; --surface:#202020; --surface-2:#1b1b1b; --text:#e6e6e4; --muted:#a0a09c; --border:#3a3a38; --link:#a8d46a; --green:#83ad50; --blue:#4d9bc8; --tint-green:#25331f; --code:#e6e6e4; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
-  a { color:var(--accent2); }
-  header { display:flex; justify-content:space-between; gap:16px; padding:18px clamp(18px,5vw,56px); border-bottom:1px solid var(--border); }
+  html { background: var(--bg); }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 Georgia,Cambria,"Times New Roman",serif; }
+  a { color:var(--link); }
+  a:hover { color:#fff; }
+  header { display:flex; align-items:baseline; justify-content:space-between; gap:16px; width:min(1000px,calc(100% - 32px)); margin:18px auto 0; padding:14px 22px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
   header a { color:var(--muted); text-decoration:none; }
-  header .brand { color:var(--accent); font:700 22px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-  main { width:min(900px,100%); margin:0 auto; padding:clamp(24px,5vw,56px) clamp(18px,5vw,56px); }
-  h1,h2,h3,h4 { line-height:1.2; margin-top:1.6em; }
-  h1 { margin-top:0; font-size:clamp(30px,5vw,48px); letter-spacing:-.03em; }
+  header a:hover { color:var(--link); }
+  header .brand { color:var(--text); font:700 24px/1 "Source Code Pro",ui-monospace,monospace; }
+  main { width:min(900px,calc(100% - 32px)); margin:18px auto 26px; padding:clamp(22px,4vw,44px); border:1px solid var(--border); border-radius:18px; background:var(--surface); }
+  h1,h2,h3,h4 { color:var(--text); line-height:1.2; margin-top:1.6em; }
+  h1 { margin-top:0; font-size:clamp(34px,5vw,52px); letter-spacing:-.03em; }
   h2 { padding-bottom:.25em; border-bottom:1px solid var(--border); }
-  code { color:var(--code); background:var(--panel); padding:.1em .35em; border-radius:4px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-  pre { overflow:auto; padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--panel); }
+  code { color:var(--code); background:var(--surface-2); padding:.1em .3em; border-radius:.25em; font-family:"Source Code Pro",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.92em; }
+  pre { overflow:auto; padding:16px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); }
   pre code { padding:0; background:none; }
-  blockquote { margin:1.2em 0; padding:.6em 1em; border-left:4px solid var(--accent); background:var(--panel); color:var(--muted); }
+  blockquote { margin:1.2em 0; padding:.6em 1em; border-left:4px solid var(--green); background:var(--tint-green); color:var(--muted); }
   table { width:100%; border-collapse:collapse; margin:1em 0; }
   th,td { padding:8px 10px; border:1px solid var(--border); text-align:left; }
-  th { background:var(--panel); }
+  th { background:var(--surface-2); }
   hr { border:0; border-top:1px solid var(--border); }
 </style>
 </head>
