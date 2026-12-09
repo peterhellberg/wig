@@ -75,7 +75,20 @@
           <div class="panel screen-panel">
             <div class="panel-head">
               <span>cart output</span>
-              <span id="cart-status" class="panel-detail">idle</span>
+              <span class="panel-actions">
+                <span id="cart-status" class="panel-detail">idle</span>
+                <button
+                  id="screen-fullscreen"
+                  class="icon-button"
+                  type="button"
+                  aria-label="Maximize cart output"
+                  title="Maximize cart output"
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M6 2H2v4M10 2h4v4M14 10v4h-4M2 10v4h4" />
+                  </svg>
+                </button>
+              </span>
             </div>
             <div class="screen-wrap">
               <canvas id="screen" tabindex="0"></canvas>

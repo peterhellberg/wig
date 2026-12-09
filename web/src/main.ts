@@ -12,6 +12,21 @@ const terminalElement = document.getElementById("terminal");
 const statusElement = document.getElementById("status");
 const cartStatusElement = document.getElementById("cart-status");
 const screenElement = document.getElementById("screen");
+const fullscreenButton = document.getElementById("screen-fullscreen");
+
+if (document.fullscreenEnabled) {
+  fullscreenButton?.addEventListener("click", () => {
+    if (!(screenElement instanceof HTMLElement)) return;
+
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      void screenElement.requestFullscreen().catch(() => {});
+    }
+  });
+} else {
+  fullscreenButton?.remove();
+}
 
 // vex.js calls preventDefault() on pointerdown, which suppresses the
 // browser's default focus-on-click, so focus the canvas explicitly.
