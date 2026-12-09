@@ -175,8 +175,8 @@ h1 {
 }
 
 #terminal {
-  height: clamp(360px, calc(100vh - 300px), 820px);
-  min-height: 360px;
+  height: clamp(320px, calc(100vh - 380px), 760px);
+  min-height: 320px;
   padding: 10px;
 }
 
@@ -235,6 +235,19 @@ h1 {
   margin-top: 4px;
 }
 
+.info {
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.info p {
+  margin: 0;
+}
+
 footer {
   display: flex;
   flex-wrap: wrap;
@@ -248,6 +261,7 @@ footer {
 }
 
 footer a {
+  margin-left: auto;
   color: var(--muted);
 }
 
