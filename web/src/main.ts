@@ -358,10 +358,15 @@ async function boot(): Promise<void> {
   await pty.write("chmod +x wig 2>/dev/null || sudo chmod +x wig\n");
   await pty.write("export PATH=.:$PATH\n");
   await pty.write(
+    "export LS_COLORS='di=01;34:ln=01;36:ex=01;32:*.md=01;33:*.wasm=01;35:*.wig=01;32'\n",
+  );
+  await pty.write("alias ls='ls --color=auto'\n");
+  await pty.write(
     "sudo rm -f /usr/lib/kw/bin/bun /usr/lib/kw/bin/bunx /usr/lib/kw/bin/claude /usr/lib/kw/bin/fx /usr/lib/kw/bin/node /usr/lib/kw/bin/npm /usr/lib/kw/bin/npx /usr/lib/kw/bin/opencode /usr/lib/kw/bin/uv /usr/lib/kw/bin/uvx\n",
   );
   await pty.write("clear\n");
   await pty.write(`printf '\\036'\n`);
+  await pty.write("wig\n");
   await pty.write("ls\n");
 
   setStatus("Running");
