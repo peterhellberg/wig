@@ -22,25 +22,47 @@
       <section class="intro">
         <h1>Try Wig in your browser</h1>
         <p>
-          This page boots a small Linux system with
-          <a href="https://github.com/pithings/unkernel">unkernel</a> and gives
-          you a terminal with the Wig compiler at <code>/work/wig</code>.
+          A small Linux system boots with
+          <a href="https://github.com/pithings/unkernel">unkernel</a>. The Wig
+          compiler is in <code>/home/user/wig</code>, and compiled carts can be
+          run on the canvas with <code>run</code>.
         </p>
         <p id="status" class="status">Starting…</p>
       </section>
 
-      <section class="terminal-card" aria-label="Wig terminal">
-        <div id="terminal"></div>
+      <section class="playground">
+        <div class="panel terminal-panel">
+          <div class="panel-head">
+            <span>terminal</span>
+            <span class="panel-detail">Linux / aarch64</span>
+          </div>
+          <div id="terminal" aria-label="Wig terminal"></div>
+        </div>
+
+        <div class="panel screen-panel">
+          <div class="panel-head">
+            <span>cart output</span>
+            <span id="cart-status" class="panel-detail">idle</span>
+          </div>
+          <div class="screen-wrap">
+            <canvas id="screen" tabindex="0"></canvas>
+          </div>
+          <p class="screen-note">
+            Compile, then run: <code>wig bounce.wig -o bounce.wasm</code> and
+            <code>run bounce.wasm</code>
+          </p>
+        </div>
       </section>
 
       <section class="hints">
         <h2>Quick commands</h2>
         <ul>
-          <li><code>wig builtins</code> — list the wex API</li>
-          <li><code>wig init demo</code> — create <code>demo.wig</code></li>
-          <li><code>wig check demo.wig</code> — compile without output</li>
-          <li><code>wig demo.wig -o demo.wasm --wat demo.wat</code></li>
-          <li><code>vi bounce.wig</code> — start from the example</li>
+          <li><code>wig builtins</code> - list the wex API</li>
+          <li><code>wig init demo</code> - create <code>demo.wig</code></li>
+          <li><code>wig check demo.wig</code> - compile without output</li>
+          <li><code>wig bounce.wig -o bounce.wasm</code> - build a cart</li>
+          <li><code>run bounce.wasm</code> - run it on the canvas</li>
+          <li><code>vi bounce.wig</code> - edit the example</li>
         </ul>
       </section>
     </main>

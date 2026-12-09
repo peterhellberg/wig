@@ -186,8 +186,9 @@ Restart the editor, then open a `.wig` file. For the Wii's Vim, add the same
 
 The `web/` directory builds a static documentation and playground site. It
 generates HTML from `docs/WIG.md` and boots a small Linux shell in the browser
-with [unkernel](https://github.com/pithings/unkernel), with Wig mounted inside
-the guest.
+with [unkernel](https://github.com/pithings/unkernel). Wig is mounted at
+`/home/user/wig`, and the guest's `run` command executes compiled carts in the
+page with [vex.js](https://github.com/peterhellberg/vex).
 
 ```sh
 make web
