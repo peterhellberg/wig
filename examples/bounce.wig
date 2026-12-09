@@ -12,33 +12,71 @@ var x: i32 = 160;
 var y: i32 = 90;
 var dx: i32 = 2;
 var dy: i32 = 1;
+var palette: i32 = 0;
+
+// Colors from the Apollo palette (lospec.com/palette-list/apollo).
+fn set_palette(n: i32) void {
+    if (n == 0) {
+        wex.pal(0, 0x10141F);
+        wex.pal(5, 0x4F8FBA);
+        wex.pal(10, 0x73BED3);
+        wex.pal(12, 0xEBEDE9);
+    } else if (n == 1) {
+        wex.pal(0, 0x241527);
+        wex.pal(5, 0xA53030);
+        wex.pal(10, 0xDE9E41);
+        wex.pal(12, 0xE8C170);
+    } else {
+        wex.pal(0, 0x151D28);
+        wex.pal(5, 0x25562E);
+        wex.pal(10, 0x75A743);
+        wex.pal(12, 0xD0DA91);
+    }
+}
 
 export fn boot() void {
-    wex.pal(0, 0x0B1020);
-    wex.pal(5, 0xFFE66D);
-    wex.pal(10, 0x5FC9F8);
-    wex.pal(12, 0xF4F4F4);
+    set_palette(palette);
 }
 
 export fn update() void {
     wex.cls(0);
 
+    // Draw the title first so the ball passes over it.
+    wex.text("WIG ON WEX", 116, 4, 12);
+
     x += dx;
     y += dy;
 
-    if (x < 8 or x > wex.WIDTH - 8) {
+    // The ball has radius 8 with its ring, so keep all of it on screen.
+    if (x < 8) {
+        x = 8;
         dx = 0 - dx;
     }
-    if (y < 24 or y > wex.HEIGHT - 8) {
+    if (x > wex.WIDTH - 8) {
+        x = wex.WIDTH - 8;
+        dx = 0 - dx;
+    }
+    if (y < 8) {
+        y = 8;
+        dy = 0 - dy;
+    }
+    if (y > wex.HEIGHT - 8) {
+        y = wex.HEIGHT - 8;
         dy = 0 - dy;
     }
 
+    wex.circ(x, y, 8, 5);
     wex.circ(x, y, 6, 10);
     wex.pset(x - 2, y - 2, 12);
 
-    wex.text("WIG ON WEX", 116, 4, 12);
-
     if (wex.btnp(wex.Z) != 0) {
+        palette += 1;
+        if (palette > 2) {
+            palette = 0;
+        }
+        set_palette(palette);
+    }
+    if (wex.btnp(wex.X) != 0) {
         dx = 0 - dx;
         dy = 0 - dy;
     }
