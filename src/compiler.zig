@@ -683,7 +683,7 @@ pub const Compiler = struct {
             }
         }
 
-        if (self.data.items.len > 0) try module.appendSlice(self.ctx.alloc, "  (memory 1)\n");
+        if (self.data.items.len > 0) try module.appendSlice(self.ctx.alloc, "  (memory (export \"memory\") 1)\n");
 
         for (self.global_defs.items) |g| try appendFmt(&module, self.ctx.alloc, "  (global $gl_{s} (mut i32) (i32.const {d}))\n", .{ g.name, g.value });
 
@@ -990,6 +990,8 @@ pub const Compiler = struct {
             if (fc.decl.exported) export_count += 1;
         }
 
+        if (self.data.items.len > 0) export_count += 1;
+
         if (export_count > 0) {
             var payload: std.ArrayList(u8) = .empty;
 
@@ -1001,6 +1003,12 @@ pub const Compiler = struct {
                 try appendName(&payload, alloc, fc.decl.name);
                 try payload.append(alloc, 0x00); // function
                 try appendU32Leb(&payload, alloc, @intCast(imports.items.len + idx));
+            }
+
+            if (self.data.items.len > 0) {
+                try appendName(&payload, alloc, "memory");
+                try payload.append(alloc, 0x02); // memory
+                try appendU32Leb(&payload, alloc, 0);
             }
 
             try appendSection(&module, alloc, 7, payload.items);

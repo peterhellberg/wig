@@ -314,6 +314,7 @@ test "identical strings share one data segment" {
 
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 0)") != null);
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.wat, "(data "));
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(memory (export \"memory\") 1)") != null);
 }
 
 test "global initializers use constants and wex values" {
