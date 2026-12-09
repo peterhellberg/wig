@@ -61,6 +61,17 @@ function setCartStatus(text: string): void {
   if (cartStatusElement) cartStatusElement.textContent = text;
 }
 
+function hasJspi(): boolean {
+  const wasm = WebAssembly as typeof WebAssembly & {
+    Suspending?: unknown;
+    promising?: unknown;
+  };
+  return (
+    typeof wasm.Suspending === "function" &&
+    typeof wasm.promising === "function"
+  );
+}
+
 async function get(path: string): Promise<Response> {
   const response = await fetch(new URL(path, document.baseURI));
   if (!response.ok) {
@@ -95,6 +106,14 @@ async function runCart(ctx: HostCommandContext, work: MemoryFs): Promise<string>
 }
 
 async function boot(): Promise<void> {
+  if (!hasJspi()) {
+    setStatus("This browser can't run the playground");
+    term.writeln(
+      "\r\nThe playground needs WebAssembly JSPI, which this browser does not support.\r\nTry a recent desktop browser instead.\r\n",
+    );
+    return;
+  }
+
   setStatus("Downloading the Wig toolchain…");
 
   const wig = new Uint8Array(await (await get("tools/bin/wig")).arrayBuffer());
