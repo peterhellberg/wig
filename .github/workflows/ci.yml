@@ -18,25 +18,3 @@ jobs:
         run: make test
       - name: Cross-build for the Wii
         run: make wii
-
-  web:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Cache the unkernel guest image
-        uses: actions/cache@v6
-        with:
-          path: web/public/distros/alpine.erofs
-          key: unkernel-alpine-${{ hashFiles('web/package-lock.json') }}
-          restore-keys: |
-            unkernel-alpine-
-      - name: Build the web playground
-        run: make web
