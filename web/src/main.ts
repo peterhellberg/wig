@@ -148,6 +148,7 @@ async function boot(): Promise<void> {
   await pty.write("ls\n");
 
   setStatus("Running");
+  term.focus();
 }
 
 boot().catch((error: unknown) => {
