@@ -248,6 +248,63 @@ h1 {
   margin: 0;
 }
 
+.language {
+  width: min(1070px, calc(100% - 32px));
+  margin: 0 auto 18px;
+  padding: clamp(18px, 3vw, 32px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.language h2 {
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--border);
+}
+
+.language pre {
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.language pre code {
+  padding: 0;
+  background: none;
+}
+
+.language blockquote {
+  margin: 1.2em 0;
+  padding: 0.6em 1em;
+  border-left: 4px solid var(--green);
+  background: var(--tint-green);
+  color: var(--muted);
+}
+
+.language table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1em 0;
+}
+
+.language th,
+.language td {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.language th {
+  background: var(--surface-2);
+}
+
+.language hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
 footer {
   display: flex;
   flex-wrap: wrap;
