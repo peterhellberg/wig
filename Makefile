@@ -59,19 +59,19 @@ test: build
 	trap 'rm -rf "$$tmp"' EXIT; \
 	$(WIG) check examples/bounce.wig; \
 	$(WIG) check examples/tour.wig; \
-	$(WIG) check examples/wig-test.wig; \
+	$(WIG) check examples/smoke.wig; \
 	$(WIG) init "$$tmp/init-demo" >/dev/null 2>&1; \
 	test -f "$$tmp/init-demo.wig"; \
 	$(WIG) check "$$tmp/init-demo.wig"; \
 	$(WIG) builtins | grep -q '^wex\.pal('; \
-	$(WIG) examples/wig-test.wig -o "$$tmp/wig-test.wasm"; \
+	$(WIG) examples/smoke.wig -o "$$tmp/smoke.wasm"; \
 	$(WIG) examples/tour.wig -o "$$tmp/tour.wasm"; \
 	if command -v wasm-validate >/dev/null 2>&1; then \
-		wasm-validate "$$tmp/wig-test.wasm"; \
+		wasm-validate "$$tmp/smoke.wasm"; \
 		wasm-validate "$$tmp/tour.wasm"; \
 	fi; \
 	if command -v wasm-interp >/dev/null 2>&1; then \
-		out=$$(wasm-interp "$$tmp/wig-test.wasm" --run-all-exports); \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" --run-all-exports); \
 		echo "$$out" | grep -q 'test_add() => i32:5'; \
 		echo "$$out" | grep -q 'test_fact() => i32:120'; \
 		echo "$$out" | grep -q 'test_sum() => i32:31'; \

@@ -1,7 +1,8 @@
-// A pure-Wig smoke test, with no wex imports.
+// A pure-Wig smoke test, with no wex imports. Exports functions for a host
+// to call by name; use `call smoke.wasm test_add` in the playground.
 //
-//   ./zig-out/bin/wig examples/wig-test.wig -o /tmp/wig-test.wasm
-//   wasm-interp /tmp/wig-test.wasm --run-all-exports
+//   ./zig-out/bin/wig examples/smoke.wig -o /tmp/smoke.wasm
+//   wasm-interp /tmp/smoke.wasm --run-all-exports
 
 fn add(a: i32, b: i32) i32 {
     return a + b;

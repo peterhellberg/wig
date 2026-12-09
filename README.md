@@ -149,7 +149,7 @@ See [`docs/WIG.md`](docs/WIG.md) for the full language specification.
 
 - [`examples/bounce.wig`](examples/bounce.wig) - a small bouncing-orb cart
 - [`examples/tour.wig`](examples/tour.wig) - uses every wex builtin
-- [`examples/wig-test.wig`](examples/wig-test.wig) - a pure-Wig smoke test
+- [`examples/smoke.wig`](examples/smoke.wig) - a pure-Wig smoke test
 
 Compile the examples:
 
@@ -269,7 +269,7 @@ The result is written to `zig-out/wii/bin/wig`.
 ├── examples/
 │   ├── bounce.wig
 │   ├── tour.wig
-│   └── wig-test.wig
+│   └── smoke.wig
 ├── web/
 │   ├── index.html
 │   ├── package.json
