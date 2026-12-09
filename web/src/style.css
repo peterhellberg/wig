@@ -184,6 +184,11 @@ h1 {
   height: 100%;
 }
 
+.terminal-panel:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px var(--tint-green);
+}
+
 .screen-wrap {
   display: grid;
   place-items: center;
