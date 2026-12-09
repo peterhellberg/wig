@@ -1,0 +1,54 @@
+// A pure-Wig smoke test, with no wex imports.
+//
+//   ./zig-out/bin/wig examples/wig-test.wig -o /tmp/wig-test.wasm
+//   wasm-interp /tmp/wig-test.wasm --run-all-exports
+
+fn add(a: i32, b: i32) i32 {
+    return a + b;
+}
+
+fn fact(n: i32) i32 {
+    var r: i32 = 1;
+    while (n > 1) {
+        r *= n;
+        n -= 1;
+    }
+    return r;
+}
+
+fn sum_to(n: i32) i32 {
+    var s: i32 = 0;
+    var i: i32 = 0;
+    while (i <= n) {
+        i += 1;
+        if (i == 5) {
+            continue;
+        }
+        if (i > 8) {
+            break;
+        }
+        s += i;
+    }
+    return s;
+}
+
+export fn test_add() i32 {
+    return add(2, 3);
+}
+
+export fn test_fact() i32 {
+    return fact(5);
+}
+
+export fn test_sum() i32 {
+    return sum_to(20);
+}
+
+export fn test_logic() i32 {
+    var a: i32 = 2;
+    var b: i32 = 0;
+    if (a != 0 and b == 0) {
+        return 1;
+    }
+    return 0;
+}

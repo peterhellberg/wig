@@ -1,0 +1,104 @@
+// Wex builtin tour: uses every wex.* function and constant.
+//
+//   ./zig-out/bin/wig examples/tour.wig -o /tmp/tour.wasm
+//   wex /tmp/tour.wasm
+
+var x: i32 = 160;
+var y: i32 = 100;
+var sprite: i32 = 0;
+var hue: i32 = 0;
+var ticks: i32 = 0;
+
+export fn boot() void {
+    wex.pal(0, 0x101820);
+    wex.pal(1, 0x1C2B3A);
+    wex.pal(5, 0xF2C14E);
+    wex.pal(6, 0x7BD389);
+    wex.pal(7, 0x3FA34D);
+    wex.pal(9, 0x3B5DC9);
+    wex.pal(10, 0x5FC9F8);
+    wex.pal(12, 0xF4F4F4);
+}
+
+export fn update() void {
+    ticks += 1;
+
+    // D-pad movement.
+    if (wex.btn(wex.LEFT) != 0) { x -= 2; }
+    if (wex.btn(wex.RIGHT) != 0) { x += 2; }
+    if (wex.btn(wex.UP) != 0) { y -= 2; }
+    if (wex.btn(wex.DOWN) != 0) { y += 2; }
+
+    if (x < 8) { x = 8; }
+    if (x > wex.WIDTH - 8) { x = wex.WIDTH - 8; }
+    if (y < 24) { y = 24; }
+    if (y > wex.HEIGHT - 8) { y = wex.HEIGHT - 8; }
+
+    // Face buttons: Z changes the palette stripe, X swaps the sprite.
+    if (wex.btnp(wex.Z) != 0) { hue += 1; }
+    if (wex.btnp(wex.X) != 0) { sprite = 1 - sprite; }
+
+    wex.cls(0);
+
+    // A few stars, drawn one pixel at a time.
+    var i: i32 = 0;
+    while (i < 12) {
+        wex.pset((i * 31 + 5) % wex.WIDTH, 18 + (i * 17) % (wex.HEIGHT - 26), 1);
+        i += 1;
+    }
+
+    wex.text("WEX TOUR", 4, 4, 12);
+    wex.text("Z PALETTE   X SPRITE", 124, 4, 8);
+    wex.line(0, 16, wex.WIDTH - 1, 16, 1);
+
+    // Shape showcase.
+    wex.rect(8, 24, 56, 32, 9);
+    wex.circ(36, 40, 10, 5);
+    wex.line(8, 60, 64, 60, 6);
+    wex.tri(80, 60, 112, 60, 96, 32, 4);
+
+    // Blit a tiny 4x4 palette-index bitmap.
+    if (sprite == 0) {
+        wex.blit("\x05\x05\x05\x05\x05\x0c\x0c\x05\x05\x0c\x0c\x05\x05\x05\x05\x05", 128, 28, 4, 4, 0);
+    } else {
+        wex.blit("\x04\x04\x04\x04\x04\x05\x05\x04\x04\x05\x05\x04\x04\x04\x04\x04", 128, 28, 4, 4, 0);
+    }
+    wex.text("BLIT", 124, 40, 12);
+
+    // The moving player.
+    wex.circ(x, y, 7, 10);
+    wex.pset(x - 2, y - 2, 12);
+
+    // Palette stripe.
+    var c: i32 = 0;
+    while (c < 8) {
+        wex.rect(8 + c * 8, 70, 7, 6, c + 2);
+        c += 1;
+    }
+
+    // Mouse cursor. Holding the left button paints a bigger dot.
+    var mxx: i32 = wex.mx();
+    var myy: i32 = wex.my();
+    if (wex.mbtn(0) != 0) {
+        wex.circ(mxx, myy, 4, 12);
+        wex.pset(mxx, myy, 3);
+    } else {
+        wex.circ(mxx, myy, 3, 10);
+    }
+
+    wex.text("ARROWS MOVE", 8, 88, 6);
+    wex.text("Z PALETTE", 8, 100, 6);
+    wex.text("X SPRITE", 8, 112, 6);
+    wex.text("MOUSE PAINT", 8, 124, 6);
+
+    // A palette-colored footer that changes with Z.
+    if (hue % 4 == 0) {
+        wex.rect(0, wex.HEIGHT - 4, wex.WIDTH, 4, 9);
+    } else if (hue % 4 == 1) {
+        wex.rect(0, wex.HEIGHT - 4, wex.WIDTH, 4, 10);
+    } else if (hue % 4 == 2) {
+        wex.rect(0, wex.HEIGHT - 4, wex.WIDTH, 4, 6);
+    } else {
+        wex.rect(0, wex.HEIGHT - 4, wex.WIDTH, 4, 5);
+    }
+}
