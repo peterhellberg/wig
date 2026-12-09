@@ -83,6 +83,8 @@ used as-is; other names get the extension appended.
 
 ## Language
 
+A small cart:
+
 ```zig
 var x: i32 = 160;
 var dx: i32 = 2;
@@ -116,17 +118,29 @@ Supported features include:
 - functions, parameters, recursion
 - `if`/`else`, `while`, `break`, `continue`, `return`
 - arithmetic, comparisons, short-circuiting `and`/`or`
-- string and byte literals stored in linear memory
+- string and byte literals (`"..."` and `.{ ... }`) stored in linear memory
 - the `wex` namespace for the host API
 
 > [!NOTE]
 > Wig has no structs, arrays, pointers or user-defined types. Every value is an
 > i32, or `void` for a function result.
 
-The wex API includes `wex.cls`, `wex.pset`, `wex.rect`, `wex.circ`, `wex.line`,
-`wex.tri`, `wex.blit`, `wex.pal`, `wex.text`, `wex.btn`, `wex.btnp`, `wex.mx`,
-`wex.my` and `wex.mbtn`, plus `wex.WIDTH`, `wex.HEIGHT` and the button constants
-`wex.LEFT` through `wex.X`.
+### wex API
+
+Drawing:
+
+- `wex.cls`, `wex.pset`, `wex.rect`, `wex.circ`, `wex.line`
+- `wex.tri`, `wex.blit`, `wex.pal`, `wex.text`
+
+Input:
+
+- `wex.btn`, `wex.btnp`
+- `wex.mx`, `wex.my`, `wex.mbtn`
+
+Constants:
+
+- `wex.WIDTH`, `wex.HEIGHT`
+- `wex.LEFT`, `wex.RIGHT`, `wex.UP`, `wex.DOWN`, `wex.Z`, `wex.X`
 
 See [`docs/WIG.md`](docs/WIG.md) for the full language specification.
 
