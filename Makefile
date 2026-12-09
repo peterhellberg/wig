@@ -85,7 +85,7 @@ fmt:
 
 clean:
 	rm -rf zig-out .zig-cache $(RELEASE_DIR) $(WEB_DIR)/dist
-	rm -rf $(WEB_PUBLIC)/tools $(WEB_PUBLIC)/distros $(WEB_PUBLIC)/examples
+	rm -rf $(WEB_PUBLIC)/tools $(WEB_PUBLIC)/distros $(WEB_PUBLIC)/examples $(WEB_PUBLIC)/docs
 
 
 web-deps:
@@ -94,7 +94,7 @@ web-deps:
 # Build the browser playground: the Linux guest image, an aarch64 Wig binary
 # to run inside it and the Vite bundle.
 web: web-deps
-	@mkdir -p "$(WEB_PUBLIC)/tools" "$(WEB_PUBLIC)/distros" "$(WEB_PUBLIC)/examples"
+	@mkdir -p "$(WEB_PUBLIC)/tools" "$(WEB_PUBLIC)/distros" "$(WEB_PUBLIC)/examples" "$(WEB_PUBLIC)/docs"
 	$(ZIG) build -Dtarget=aarch64-linux-musl -Doptimize=ReleaseFast \
 		--prefix "$(CURDIR)/$(WEB_PUBLIC)/tools"
 	@test -f "$(WEB_PUBLIC)/distros/alpine.erofs" || { \
@@ -107,6 +107,7 @@ web: web-deps
 		fi; \
 	}
 	@cp examples/*.wig "$(WEB_PUBLIC)/examples/"
+	@cp docs/WIG.md "$(WEB_PUBLIC)/docs/"
 	cd $(WEB_DIR) && npm run build
 
 release-linux:

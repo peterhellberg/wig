@@ -137,10 +137,18 @@ async function boot(): Promise<void> {
   setStatus("Downloading the Wig toolchain…");
 
   const wig = new Uint8Array(await (await get("tools/bin/wig")).arrayBuffer());
-  const example = await (await get("examples/bounce.wig")).text();
+  const [bounce, tour, test, language] = await Promise.all([
+    get("examples/bounce.wig").then((response) => response.text()),
+    get("examples/tour.wig").then((response) => response.text()),
+    get("examples/wig-test.wig").then((response) => response.text()),
+    get("docs/WIG.md").then((response) => response.text()),
+  ]);
   const work = new MemoryFs({
     wig,
-    "bounce.wig": example,
+    "bounce.wig": bounce,
+    "tour.wig": tour,
+    "wig-test.wig": test,
+    "WIG.md": language,
   });
 
   setStatus("Booting Linux…");
