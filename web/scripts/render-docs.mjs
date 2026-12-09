@@ -2,7 +2,27 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { marked } from "marked";
 
 const source = await readFile(new URL("../../docs/WIG.md", import.meta.url), "utf8");
-const body = marked.parse(source);
+
+const headingCounts = new Map();
+
+function headingId(text) {
+  const base = text
+    .replace(/<[^>]+>/g, "")
+    .replace(/^\s*\d+(?:\.\d+)*\.?\s+/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const count = headingCounts.get(base) ?? 0;
+  headingCounts.set(base, count + 1);
+  return count === 0 ? base : `${base}-${count + 1}`;
+}
+
+const body = marked
+  .parse(source)
+  .replace(
+    /<h([1-6])>(.*?)<\/h\1>/gs,
+    (_, level, text) => `<h${level} id="${headingId(text)}">${text}</h${level}>`,
+  );
 
 const page = `<!doctype html>
 <html lang="en">
@@ -17,7 +37,7 @@ const page = `<!doctype html>
   body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 Georgia,Cambria,"Times New Roman",serif; }
   a { color:var(--link); }
   a:hover { color:#fff; }
-  header { display:flex; align-items:baseline; justify-content:space-between; gap:18px; width:min(1070px,calc(100% - 32px)); margin:10px auto 0; padding:10px 18px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+  header { display:flex; align-items:baseline; justify-content:space-between; gap:18px; width:min(1070px,calc(100% - 32px)); margin:10px auto 0; padding:10px 18px; border:1px solid var(--border); border-radius:12px; background:var(--surface); line-height:1.5; }
   header a { color:var(--muted); text-decoration:none; font-size:14px; }
   header a:hover { color:var(--link); }
   header .brand { color:var(--text); font:700 22px/1 "Source Code Pro",ui-monospace,monospace; }
@@ -41,7 +61,7 @@ const page = `<!doctype html>
 <body>
 <header>
   <a class="brand" href="./">wig</a>
-  <nav><a href="./">Playground</a> <a href="https://github.com/peterhellberg/wig">GitHub</a></nav>
+  <nav><a href="./">Playground</a> <a href="https://github.com/peterhellberg/wig">Code</a></nav>
 </header>
 <main>
 ${body}
@@ -51,4 +71,4 @@ ${body}
 `;
 
 await mkdir(new URL("../public/", import.meta.url), { recursive: true });
-await writeFile(new URL("../public/docs.html", import.meta.url), page);
+await writeFile(new URL("../public/language.html", import.meta.url), page);

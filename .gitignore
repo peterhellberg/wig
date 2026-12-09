@@ -3,7 +3,7 @@ zig-out/
 release/
 web/node_modules/
 web/dist/
-web/public/docs.html
+web/public/language.html
 web/public/tools/
 web/public/distros/
 web/public/examples/

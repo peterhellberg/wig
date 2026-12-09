@@ -85,7 +85,7 @@ fmt:
 
 clean:
 	rm -rf zig-out .zig-cache $(RELEASE_DIR) $(WEB_DIR)/dist
-	rm -rf $(WEB_PUBLIC)/docs.html $(WEB_PUBLIC)/tools $(WEB_PUBLIC)/distros $(WEB_PUBLIC)/examples
+	rm -rf $(WEB_PUBLIC)/language.html $(WEB_PUBLIC)/tools $(WEB_PUBLIC)/distros $(WEB_PUBLIC)/examples
 
 
 web-deps:

@@ -199,7 +199,7 @@ image, cross-builds Wig for `aarch64-linux-musl`, and writes the site to
 `web/dist/`.
 
 - `make web-deps` installs the npm dependencies
-- `make web-docs` regenerates `web/public/docs.html` from `docs/WIG.md`
+- `make web-docs` regenerates `web/public/language.html` from `docs/WIG.md`
 - `make web` builds the complete static site
 
 The site is deployed to
