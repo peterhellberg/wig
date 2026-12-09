@@ -126,6 +126,26 @@ function outlineHtml(items: OutlineItem[]): string {
   return `<nav class="toc" aria-label="Language outline"><h3 class="toc-title">Outline</h3><ul>${links}</ul></nav>`;
 }
 
+// Firefox drops xterm's combined `overline double underline` declarations
+// (two text-decoration styles in one shorthand), so rewrite them as valid
+// longhands while the CSS is loaded.
+function xtermCss(): Plugin {
+  return {
+    name: "xterm-css",
+    enforce: "pre",
+    load(id) {
+      const file = id.split("?")[0];
+      if (!file.endsWith("@xterm/xterm/css/xterm.css")) return;
+
+      return readFileSync(file, "utf8").replace(
+        /text-decoration:\s*overline\s+(double|wavy|dotted|dashed)\s+underline;/g,
+        (_, style: string) =>
+          `text-decoration: overline underline; text-decoration-style: ${style};`,
+      );
+    },
+  };
+}
+
 // Replaces <!-- language --> in index.html with the rendered docs, so the
 // playground and the language reference live on one page.
 function languageDocs(): Plugin {
@@ -180,7 +200,7 @@ function languageDocs(): Plugin {
 
 export default defineConfig({
   base: "/wig/",
-  plugins: [languageDocs()],
+  plugins: [xtermCss(), languageDocs()],
   build: {
     outDir: "dist",
     emptyOutDir: true,
