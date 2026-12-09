@@ -1,0 +1,1034 @@
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const common = @import("common.zig");
+const ast = @import("ast.zig");
+const wex_api = @import("wex_api.zig");
+const wasm = @import("wasm.zig");
+
+const Ctx = common.Ctx;
+
+const Error = error{ Compile, OutOfMemory };
+
+const Type = ast.Type;
+const UnOp = ast.UnOp;
+const BinOp = ast.BinOp;
+const AssignOp = ast.AssignOp;
+const Expr = ast.Expr;
+const Block = ast.Block;
+const Stmt = ast.Stmt;
+const Param = ast.Param;
+const FuncDecl = ast.FuncDecl;
+const Item = ast.Item;
+const Program = ast.Program;
+
+const Builtin = wex_api.Builtin;
+const builtins = wex_api.builtins;
+const builtin_consts = wex_api.builtin_consts;
+const builtin = wex_api.builtin;
+const builtinConst = wex_api.builtinConst;
+const wexMember = wex_api.wexMember;
+
+const simpleOp = wasm.simpleOp;
+const labelDepth = wasm.labelDepth;
+const appendU32Leb = wasm.appendU32Leb;
+const appendI32Leb = wasm.appendI32Leb;
+const appendName = wasm.appendName;
+const appendSection = wasm.appendSection;
+
+const SymbolKind = enum { constant, local, global };
+
+const Symbol = struct {
+    kind: SymbolKind,
+    wat: []const u8 = "",
+    typ: Type = .i32,
+    value: i64 = 0,
+};
+
+pub const Data = struct { offset: u32, bytes: []const u8 };
+
+pub const GlobalDef = struct { name: []const u8, value: i64 };
+
+pub const FuncCode = struct {
+    decl: FuncDecl,
+    locals: []const []const u8,
+    instructions: []const []const u8,
+};
+
+pub const Compiled = struct { wat: []const u8, wasm: []const u8 };
+
+pub const LoopLabels = struct { brk: []const u8, cont: []const u8 };
+
+pub const Compiler = struct {
+    ctx: *Ctx,
+    consts: std.StringHashMap(i64),
+    globals: std.StringHashMap(Symbol),
+    funcs: std.StringHashMap(FuncDecl),
+    externs: std.StringHashMap(FuncDecl),
+    used_imports: std.StringHashMap(void),
+    used_externs: std.StringHashMap(void),
+    strings: std.StringHashMap(u32),
+    data: std.ArrayList(Data) = .empty,
+    next_data: u32 = 0,
+    global_defs: std.ArrayList(GlobalDef) = .empty,
+    func_blocks: std.ArrayList([]const u8) = .empty,
+    func_codes: std.ArrayList(FuncCode) = .empty,
+    scopes: std.ArrayList(std.StringHashMap(Symbol)) = .empty,
+    locals: std.ArrayList([]const u8) = .empty,
+    local_counter: u32 = 0,
+    loops: std.ArrayList(LoopLabels) = .empty,
+    label_counter: u32 = 0,
+    current_ret: Type = .void,
+    out: std.ArrayList([]const u8) = .empty,
+
+    pub fn init(ctx: *Ctx) Compiler {
+        const alloc = ctx.alloc;
+
+        return .{
+            .ctx = ctx,
+            .consts = std.StringHashMap(i64).init(alloc),
+            .globals = std.StringHashMap(Symbol).init(alloc),
+            .funcs = std.StringHashMap(FuncDecl).init(alloc),
+            .externs = std.StringHashMap(FuncDecl).init(alloc),
+            .used_imports = std.StringHashMap(void).init(alloc),
+            .used_externs = std.StringHashMap(void).init(alloc),
+            .strings = std.StringHashMap(u32).init(alloc),
+        };
+    }
+
+    pub fn fail(self: *Compiler, comptime fmt: []const u8, args: anytype) error{Compile} {
+        return self.ctx.fail(null, fmt, args);
+    }
+
+    pub fn line(self: *Compiler, comptime fmt: []const u8, args: anytype) !void {
+        const text = try std.fmt.allocPrint(self.ctx.alloc, fmt, args);
+
+        try self.out.append(self.ctx.alloc, text);
+    }
+
+    pub fn resolve(self: *Compiler, name: []const u8) !Symbol {
+        if (wexMember(name)) |member| {
+            if (builtinConst(member)) |value| return .{ .kind = .constant, .typ = .i32, .value = value };
+
+            return self.fail("unknown wex constant '{s}'", .{name});
+        }
+
+        var k = self.scopes.items.len;
+
+        while (k > 0) {
+            k -= 1;
+
+            if (self.scopes.items[k].get(name)) |sym| return sym;
+        }
+
+        if (self.globals.get(name)) |sym| return sym;
+
+        if (self.consts.get(name)) |value| return .{ .kind = .constant, .typ = .i32, .value = value };
+
+        return self.fail("unknown name '{s}'", .{name});
+    }
+
+    pub fn declare(self: *Compiler, name: []const u8, sym: Symbol) !void {
+        const scope = &self.scopes.items[self.scopes.items.len - 1];
+
+        if (scope.contains(name)) return self.fail("'{s}' is already declared in this scope", .{name});
+
+        try scope.put(name, sym);
+    }
+
+    pub fn pushScope(self: *Compiler) !void {
+        try self.scopes.append(self.ctx.alloc, std.StringHashMap(Symbol).init(self.ctx.alloc));
+    }
+
+    pub fn popScope(self: *Compiler) void {
+        _ = self.scopes.pop();
+    }
+
+    pub fn constEval(self: *Compiler, expr: *Expr) !i64 {
+        return switch (expr.*) {
+            .int => |v| v,
+            .ident => |name| blk: {
+                if (wexMember(name)) |member| {
+                    if (builtinConst(member)) |v| break :blk v;
+
+                    return self.fail("constant expression cannot use '{s}'", .{name});
+                }
+
+                if (self.consts.get(name)) |v| break :blk v;
+
+                return self.fail("constant expression cannot use '{s}'", .{name});
+            },
+            .unary => |u| blk: {
+                const v = try self.constEval(u.expr);
+
+                break :blk switch (u.op) {
+                    .neg => -v,
+                    .not => if (v != 0) 0 else 1,
+                };
+            },
+            .binary => |b| blk: {
+                const a = try self.constEval(b.left);
+                const c = try self.constEval(b.right);
+
+                break :blk switch (b.op) {
+                    .add => a + c,
+                    .sub => a - c,
+                    .mul => a * c,
+                    .div => if (c == 0) return self.fail("division by zero in constant expression", .{}) else @divTrunc(a, c),
+                    .mod => if (c == 0) return self.fail("division by zero in constant expression", .{}) else @rem(a, c),
+                    .eq => if (a == c) 1 else 0,
+                    .ne => if (a != c) 1 else 0,
+                    .lt => if (a < c) 1 else 0,
+                    .le => if (a <= c) 1 else 0,
+                    .gt => if (a > c) 1 else 0,
+                    .ge => if (a >= c) 1 else 0,
+                    .and_ => if (a != 0 and c != 0) 1 else 0,
+                    .or_ => if (a != 0 or c != 0) 1 else 0,
+                };
+            },
+            else => self.fail("expected a constant expression", .{}),
+        };
+    }
+
+    pub fn internString(self: *Compiler, bytes: []const u8) !u32 {
+        if (self.strings.get(bytes)) |offset| return offset;
+
+        const offset = self.next_data;
+
+        try self.strings.put(bytes, offset);
+
+        try self.data.append(self.ctx.alloc, .{ .offset = offset, .bytes = bytes });
+        self.next_data += @intCast(bytes.len + 1);
+
+        if (self.next_data > 65536) return self.fail("string data does not fit in the cart's 64 KiB memory", .{});
+
+        return offset;
+    }
+
+    pub fn exprType(self: *Compiler, expr: *Expr) !Type {
+        return switch (expr.*) {
+            .int, .str, .unary, .binary => .i32,
+            .ident => |name| (try self.resolve(name)).typ,
+            .call => |call| blk: {
+                if (wexMember(call.name)) |member| {
+                    if (builtin(member)) |b| break :blk b.ret;
+
+                    return self.fail("unknown wex function '{s}'", .{call.name});
+                }
+
+                if (self.funcs.get(call.name)) |decl| break :blk decl.ret;
+
+                if (self.externs.get(call.name)) |decl| break :blk decl.ret;
+
+                return self.fail("unknown function '{s}'", .{call.name});
+            },
+        };
+    }
+
+    pub fn requireI32(self: *Compiler, expr: *Expr, what: []const u8) !void {
+        if (try self.exprType(expr) == .void) {
+            return self.fail("{s} cannot be void", .{what});
+        }
+    }
+
+    pub fn checkCall(self: *Compiler, call: anytype) !void {
+        if (wexMember(call.name)) |member| {
+            if (builtin(member)) |b| {
+                if (b.params.len != call.args.len) {
+                    return self.fail("{s} expects {d} argument(s), got {d}", .{ call.name, b.params.len, call.args.len });
+                }
+
+                try self.used_imports.put(member, {});
+
+                return;
+            }
+
+            return self.fail("unknown wex function '{s}'", .{call.name});
+        }
+
+        if (self.funcs.get(call.name)) |decl| {
+            if (decl.params.len != call.args.len) {
+                return self.fail("{s} expects {d} argument(s), got {d}", .{ call.name, decl.params.len, call.args.len });
+            }
+
+            return;
+        }
+
+        if (self.externs.get(call.name)) |decl| {
+            if (decl.params.len != call.args.len) {
+                return self.fail("{s} expects {d} argument(s), got {d}", .{ call.name, decl.params.len, call.args.len });
+            }
+
+            try self.used_externs.put(call.name, {});
+
+            return;
+        }
+
+        return self.fail("unknown function '{s}'", .{call.name});
+    }
+
+    pub fn emitGet(self: *Compiler, sym: Symbol) !void {
+        switch (sym.kind) {
+            .constant => try self.line("i32.const {d}", .{sym.value}),
+            .local => try self.line("local.get {s}", .{sym.wat}),
+            .global => try self.line("global.get {s}", .{sym.wat}),
+        }
+    }
+
+    pub fn emitSet(self: *Compiler, sym: Symbol) !void {
+        switch (sym.kind) {
+            .local => try self.line("local.set {s}", .{sym.wat}),
+            .global => try self.line("global.set {s}", .{sym.wat}),
+            .constant => unreachable,
+        }
+    }
+
+    pub fn emitExpr(self: *Compiler, expr: *Expr) !void {
+        switch (expr.*) {
+            .int => |v| try self.line("i32.const {d}", .{v}),
+            .str => |bytes| try self.line("i32.const {d}", .{try self.internString(bytes)}),
+            .ident => |name| try self.emitGet(try self.resolve(name)),
+            .unary => |u| {
+                switch (u.op) {
+                    .neg => {
+                        try self.requireI32(u.expr, "unary '-' operand");
+                        try self.line("i32.const 0", .{});
+                        try self.emitExpr(u.expr);
+                        try self.line("i32.sub", .{});
+                    },
+                    .not => {
+                        try self.requireI32(u.expr, "unary '!' operand");
+                        try self.emitExpr(u.expr);
+                        try self.line("i32.eqz", .{});
+                    },
+                }
+            },
+            .binary => |b| {
+                try self.requireI32(b.left, "left operand");
+                try self.requireI32(b.right, "right operand");
+
+                if (b.op == .and_ or b.op == .or_) {
+                    try self.emitExpr(b.left);
+                    try self.line("if (result i32)", .{});
+
+                    if (b.op == .and_) {
+                        try self.emitExpr(b.right);
+                        try self.line("i32.eqz", .{});
+                        try self.line("i32.eqz", .{});
+                    } else {
+                        try self.line("i32.const 1", .{});
+                    }
+
+                    try self.line("else", .{});
+
+                    if (b.op == .and_) {
+                        try self.line("i32.const 0", .{});
+                    } else {
+                        try self.emitExpr(b.right);
+                        try self.line("i32.eqz", .{});
+                        try self.line("i32.eqz", .{});
+                    }
+
+                    try self.line("end", .{});
+
+                    return;
+                }
+
+                try self.emitExpr(b.left);
+                try self.emitExpr(b.right);
+                try self.line("{s}", .{binOpWat(b.op)});
+            },
+            .call => |call| {
+                try self.checkCall(call);
+
+                for (call.args) |arg| {
+                    try self.requireI32(arg, "call argument");
+                    try self.emitExpr(arg);
+                }
+
+                if (wexMember(call.name)) |member| {
+                    try self.line("call $imp_{s}", .{member});
+                } else if (self.externs.contains(call.name)) {
+                    try self.line("call $ext_{s}", .{call.name});
+                } else {
+                    try self.line("call $fn_{s}", .{call.name});
+                }
+            },
+        }
+    }
+
+    pub fn emitBlock(self: *Compiler, block: Block, scoped: bool) !void {
+        if (scoped) try self.pushScope();
+
+        for (block) |stmt| try self.emitStmt(stmt);
+
+        if (scoped) self.popScope();
+    }
+
+    pub fn emitStmt(self: *Compiler, stmt: *Stmt) Error!void {
+        switch (stmt.*) {
+            .var_decl => |v| {
+                const wat = try std.fmt.allocPrint(self.ctx.alloc, "$loc{d}", .{self.local_counter});
+
+                self.local_counter += 1;
+
+                try self.locals.append(self.ctx.alloc, wat);
+
+                try self.declare(v.name, .{ .kind = .local, .wat = wat, .typ = .i32 });
+
+                if (v.init) |initializer| {
+                    if (try self.exprType(initializer) == .void) return self.fail("cannot assign void to '{s}'", .{v.name});
+
+                    try self.emitExpr(initializer);
+                } else {
+                    try self.line("i32.const 0", .{});
+                }
+
+                try self.line("local.set {s}", .{wat});
+            },
+            .assign => |a| {
+                const sym = try self.resolve(a.target);
+
+                if (sym.kind == .constant) return self.fail("cannot assign to constant '{s}'", .{a.target});
+
+                if (try self.exprType(a.value) == .void) return self.fail("cannot assign void to '{s}'", .{a.target});
+
+                if (a.op == .set) {
+                    try self.emitExpr(a.value);
+                } else {
+                    try self.emitGet(sym);
+                    try self.emitExpr(a.value);
+                    try self.line("{s}", .{switch (a.op) {
+                        .add => "i32.add",
+                        .sub => "i32.sub",
+                        .mul => "i32.mul",
+                        .div => "i32.div_s",
+                        .set => unreachable,
+                    }});
+                }
+
+                try self.emitSet(sym);
+            },
+            .expr => |expr| {
+                const typ = try self.exprType(expr);
+
+                try self.emitExpr(expr);
+
+                if (typ != .void) try self.line("drop", .{});
+            },
+            .if_ => |v| {
+                try self.requireI32(v.cond, "if condition");
+                try self.emitExpr(v.cond);
+                try self.line("if", .{});
+                try self.emitBlock(v.then_block, true);
+
+                if (v.else_stmt) |else_stmt| {
+                    try self.line("else", .{});
+                    try self.emitStmt(else_stmt);
+                }
+
+                try self.line("end", .{});
+            },
+            .while_ => |v| {
+                self.label_counter += 1;
+
+                const n = self.label_counter;
+                const brk = try std.fmt.allocPrint(self.ctx.alloc, "$brk{d}", .{n});
+                const cont = try std.fmt.allocPrint(self.ctx.alloc, "$lp{d}", .{n});
+
+                try self.requireI32(v.cond, "while condition");
+                try self.line("block {s}", .{brk});
+                try self.line("loop {s}", .{cont});
+                try self.emitExpr(v.cond);
+                try self.line("i32.eqz", .{});
+                try self.line("br_if {s}", .{brk});
+
+                try self.loops.append(self.ctx.alloc, .{ .brk = brk, .cont = cont });
+
+                try self.emitBlock(v.body, true);
+
+                _ = self.loops.pop();
+
+                try self.line("br {s}", .{cont});
+                try self.line("end", .{});
+                try self.line("end", .{});
+            },
+            .return_ => |value| {
+                if (self.current_ret == .void) {
+                    if (value != null) return self.fail("void function cannot return a value", .{});
+                } else {
+                    const v = value orelse return self.fail("function must return a value", .{});
+
+                    try self.requireI32(v, "return value");
+                    try self.emitExpr(v);
+                }
+
+                try self.line("return", .{});
+            },
+            .break_ => {
+                if (self.loops.items.len == 0) return self.fail("break outside a loop", .{});
+
+                try self.line("br {s}", .{self.loops.items[self.loops.items.len - 1].brk});
+            },
+            .continue_ => {
+                if (self.loops.items.len == 0) return self.fail("continue outside a loop", .{});
+
+                try self.line("br {s}", .{self.loops.items[self.loops.items.len - 1].cont});
+            },
+            .block => |block| try self.emitBlock(block, true),
+            .nop => {},
+        }
+    }
+
+    pub fn emitFunction(self: *Compiler, decl: FuncDecl) !void {
+        self.current_ret = decl.ret;
+
+        self.locals.clearRetainingCapacity();
+
+        self.local_counter = 0;
+
+        self.loops.clearRetainingCapacity();
+        self.scopes.clearRetainingCapacity();
+        self.out.clearRetainingCapacity();
+
+        try self.pushScope();
+
+        for (decl.params, 0..) |param, idx| {
+            const wat = try std.fmt.allocPrint(self.ctx.alloc, "$p{d}", .{idx});
+
+            try self.declare(param.name, .{ .kind = .local, .wat = wat, .typ = .i32 });
+        }
+
+        try self.emitBlock(decl.body.?, true);
+
+        if (decl.ret != .void) try self.line("unreachable", .{});
+
+        var text: std.ArrayList(u8) = .empty;
+
+        try appendFmt(&text, self.ctx.alloc, "  (func $fn_{s}", .{decl.name});
+
+        if (decl.exported) try appendFmt(&text, self.ctx.alloc, " (export \"{s}\")", .{decl.name});
+
+        for (decl.params, 0..) |_, idx| try appendFmt(&text, self.ctx.alloc, " (param $p{d} i32)", .{idx});
+
+        if (decl.ret != .void) try text.appendSlice(self.ctx.alloc, " (result i32)");
+
+        for (self.locals.items) |wat| try appendFmt(&text, self.ctx.alloc, " (local {s} i32)", .{wat});
+
+        try text.append(self.ctx.alloc, '\n');
+
+        for (self.out.items) |instruction| {
+            try text.appendSlice(self.ctx.alloc, "    ");
+            try text.appendSlice(self.ctx.alloc, instruction);
+            try text.append(self.ctx.alloc, '\n');
+        }
+
+        try text.appendSlice(self.ctx.alloc, "  )\n");
+        try self.func_blocks.append(self.ctx.alloc, try text.toOwnedSlice(self.ctx.alloc));
+        try self.func_codes.append(self.ctx.alloc, .{
+            .decl = decl,
+            .locals = try self.ctx.alloc.dupe([]const u8, self.locals.items),
+            .instructions = try self.ctx.alloc.dupe([]const u8, self.out.items),
+        });
+    }
+
+    pub fn compile(self: *Compiler, program: Program) ![]const u8 {
+        // Constants first, in source order.
+        for (program) |*item| {
+            switch (item.*) {
+                .const_decl => |c| {
+                    if (self.consts.contains(c.name)) return self.fail("constant '{s}' is already declared", .{c.name});
+
+                    try self.consts.put(c.name, try self.constEval(c.expr));
+                },
+                else => {},
+            }
+        }
+
+        // Register functions and externs before generating bodies.
+        for (program) |*item| {
+            switch (item.*) {
+                .func => |f| {
+                    if (self.funcs.contains(f.name) or self.externs.contains(f.name)) return self.fail("function '{s}' is already declared", .{f.name});
+
+                    if (f.extern_) {
+                        try self.externs.put(f.name, f);
+                    } else {
+                        try self.funcs.put(f.name, f);
+                    }
+                },
+                else => {},
+            }
+        }
+
+        // Globals.
+        for (program) |*item| {
+            switch (item.*) {
+                .global => |g| {
+                    if (self.globals.contains(g.name) or self.consts.contains(g.name)) return self.fail("global '{s}' is already declared", .{g.name});
+
+                    const value: i64 = if (g.init) |initializer| try self.constEval(initializer) else 0;
+                    const wat = try std.fmt.allocPrint(self.ctx.alloc, "$gl_{s}", .{g.name});
+
+                    try self.globals.put(g.name, .{ .kind = .global, .wat = wat, .typ = .i32 });
+                    try self.global_defs.append(self.ctx.alloc, .{ .name = g.name, .value = value });
+                },
+                else => {},
+            }
+        }
+
+        // Function bodies; this also collects data and used imports.
+        for (program) |*item| {
+            switch (item.*) {
+                .func => |f| if (!f.extern_) try self.emitFunction(f),
+                else => {},
+            }
+        }
+
+        var module: std.ArrayList(u8) = .empty;
+
+        try module.appendSlice(self.ctx.alloc, "(module\n");
+
+        for (builtins) |b| {
+            if (!self.used_imports.contains(b.name)) continue;
+
+            try appendFmt(&module, self.ctx.alloc, "  (import \"env\" \"{s}\" (func $imp_{s}", .{ b.name, b.name });
+
+            for (b.params) |_| try module.appendSlice(self.ctx.alloc, " (param i32)");
+
+            if (b.ret != .void) try module.appendSlice(self.ctx.alloc, " (result i32)");
+
+            try module.appendSlice(self.ctx.alloc, "))\n");
+        }
+
+        for (program) |*item| {
+            switch (item.*) {
+                .func => |f| {
+                    if (!f.extern_ or !self.used_externs.contains(f.name)) continue;
+
+                    try appendFmt(&module, self.ctx.alloc, "  (import \"env\" \"{s}\" (func $ext_{s}", .{ f.name, f.name });
+
+                    for (f.params) |_| try module.appendSlice(self.ctx.alloc, " (param i32)");
+
+                    if (f.ret != .void) try module.appendSlice(self.ctx.alloc, " (result i32)");
+
+                    try module.appendSlice(self.ctx.alloc, "))\n");
+                },
+                else => {},
+            }
+        }
+
+        if (self.data.items.len > 0) try module.appendSlice(self.ctx.alloc, "  (memory 1)\n");
+
+        for (self.global_defs.items) |g| try appendFmt(&module, self.ctx.alloc, "  (global $gl_{s} (mut i32) (i32.const {d}))\n", .{ g.name, g.value });
+
+        for (self.data.items) |d| {
+            try appendFmt(&module, self.ctx.alloc, "  (data (i32.const {d}) ", .{d.offset});
+            try appendWatStringZ(&module, self.ctx.alloc, d.bytes);
+            try module.appendSlice(self.ctx.alloc, ")\n");
+        }
+
+        for (self.func_blocks.items) |block| try module.appendSlice(self.ctx.alloc, block);
+
+        try module.appendSlice(self.ctx.alloc, ")\n");
+
+        return module.toOwnedSlice(self.ctx.alloc);
+    }
+
+    pub fn encodeInstr(
+        self: *Compiler,
+        out: *std.ArrayList(u8),
+        line_text: []const u8,
+        labels: *std.ArrayList(?[]const u8),
+        locals: *std.StringHashMap(u32),
+        funcs: *std.StringHashMap(u32),
+        globals: *std.StringHashMap(u32),
+    ) !void {
+        const alloc = self.ctx.alloc;
+
+        var it = std.mem.tokenizeScalar(u8, line_text, ' ');
+
+        const op = it.next() orelse return;
+
+        if (std.mem.eql(u8, op, "i32.const")) {
+            const arg = it.next() orelse return self.fail("missing i32.const value", .{});
+            const value = std.fmt.parseInt(i64, arg, 0) catch return self.fail("bad integer '{s}'", .{arg});
+            const value32 = std.math.cast(i32, value) orelse return self.fail("integer '{s}' does not fit in i32", .{arg});
+
+            try out.append(alloc, 0x41);
+            try appendI32Leb(out, alloc, value32);
+
+            return;
+        }
+
+        if (std.mem.eql(u8, op, "local.get") or std.mem.eql(u8, op, "local.set")) {
+            const name = it.next() orelse return self.fail("missing local name", .{});
+            const idx = locals.get(name) orelse return self.fail("unknown local '{s}'", .{name});
+
+            try out.append(alloc, if (std.mem.eql(u8, op, "local.get")) 0x20 else 0x21);
+            try appendU32Leb(out, alloc, idx);
+
+            return;
+        }
+
+        if (std.mem.eql(u8, op, "global.get") or std.mem.eql(u8, op, "global.set")) {
+            const name = it.next() orelse return self.fail("missing global name", .{});
+            const idx = globals.get(name) orelse return self.fail("unknown global '{s}'", .{name});
+
+            try out.append(alloc, if (std.mem.eql(u8, op, "global.get")) 0x23 else 0x24);
+            try appendU32Leb(out, alloc, idx);
+
+            return;
+        }
+
+        if (std.mem.eql(u8, op, "call")) {
+            const name = it.next() orelse return self.fail("missing function name", .{});
+            const idx = funcs.get(name) orelse return self.fail("unknown function '{s}'", .{name});
+
+            try out.append(alloc, 0x10);
+            try appendU32Leb(out, alloc, idx);
+
+            return;
+        }
+
+        if (std.mem.eql(u8, op, "block") or std.mem.eql(u8, op, "loop")) {
+            const name = it.next() orelse return self.fail("missing label name", .{});
+
+            try out.append(alloc, if (std.mem.eql(u8, op, "block")) 0x02 else 0x03);
+            try out.append(alloc, 0x40);
+            try labels.append(alloc, name);
+
+            return;
+        }
+
+        if (std.mem.eql(u8, op, "if")) {
+            var block_type: u8 = 0x40;
+
+            if (it.next()) |tok| {
+                if (std.mem.startsWith(u8, tok, "(result")) block_type = 0x7F;
+            }
+
+            try out.append(alloc, 0x04);
+            try out.append(alloc, block_type);
+            try labels.append(alloc, null);
+
+            return;
+        }
+
+        if (std.mem.eql(u8, op, "else")) {
+            try out.append(alloc, 0x05);
+
+            return;
+        }
+
+        if (std.mem.eql(u8, op, "end")) {
+            try out.append(alloc, 0x0B);
+
+            _ = labels.pop();
+
+            return;
+        }
+
+        if (std.mem.eql(u8, op, "br") or std.mem.eql(u8, op, "br_if")) {
+            const name = it.next() orelse return self.fail("missing branch label", .{});
+            const depth = labelDepth(labels.items, name) orelse return self.fail("unknown label '{s}'", .{name});
+
+            try out.append(alloc, if (std.mem.eql(u8, op, "br")) 0x0C else 0x0D);
+            try appendU32Leb(out, alloc, depth);
+
+            return;
+        }
+
+        if (simpleOp(op)) |code| {
+            try out.append(alloc, code);
+
+            return;
+        }
+
+        return self.fail("cannot encode WAT instruction '{s}'", .{op});
+    }
+
+    pub fn encodeWasm(self: *Compiler, program: Program) ![]const u8 {
+        const alloc = self.ctx.alloc;
+
+        const ImportFunc = struct {
+            name: []const u8,
+            params: u32,
+            ret: Type,
+            wat: []const u8,
+        };
+
+        var imports: std.ArrayList(ImportFunc) = .empty;
+
+        for (builtins) |b| {
+            if (!self.used_imports.contains(b.name)) continue;
+
+            try imports.append(alloc, .{
+                .name = b.name,
+                .params = @intCast(b.params.len),
+                .ret = b.ret,
+                .wat = try std.fmt.allocPrint(alloc, "$imp_{s}", .{b.name}),
+            });
+        }
+
+        for (program) |*item| {
+            switch (item.*) {
+                .func => |f| {
+                    if (!f.extern_ or !self.used_externs.contains(f.name)) continue;
+
+                    try imports.append(alloc, .{
+                        .name = f.name,
+                        .params = @intCast(f.params.len),
+                        .ret = f.ret,
+                        .wat = try std.fmt.allocPrint(alloc, "$ext_{s}", .{f.name}),
+                    });
+                },
+                else => {},
+            }
+        }
+
+        const defined = self.func_codes.items;
+
+        var func_index = std.StringHashMap(u32).init(alloc);
+
+        for (imports.items, 0..) |imp, idx| try func_index.put(imp.wat, @intCast(idx));
+
+        for (defined, 0..) |fc, idx| {
+            const wat = try std.fmt.allocPrint(alloc, "$fn_{s}", .{fc.decl.name});
+
+            try func_index.put(wat, @intCast(imports.items.len + idx));
+        }
+
+        var global_index = std.StringHashMap(u32).init(alloc);
+
+        for (self.global_defs.items, 0..) |g, idx| {
+            const wat = try std.fmt.allocPrint(alloc, "$gl_{s}", .{g.name});
+
+            try global_index.put(wat, @intCast(idx));
+        }
+
+        const Sig = struct { params: u32, ret: Type };
+
+        var sigs: std.ArrayList(Sig) = .empty;
+
+        for (imports.items) |imp| try sigs.append(alloc, .{ .params = imp.params, .ret = imp.ret });
+
+        for (defined) |fc| try sigs.append(alloc, .{ .params = @intCast(fc.decl.params.len), .ret = fc.decl.ret });
+
+        var module: std.ArrayList(u8) = .empty;
+
+        try module.appendSlice(alloc, "\x00asm\x01\x00\x00\x00");
+
+        // Type section.
+        if (sigs.items.len > 0) {
+            var payload: std.ArrayList(u8) = .empty;
+
+            try appendU32Leb(&payload, alloc, @intCast(sigs.items.len));
+
+            for (sigs.items) |sig| {
+                try payload.append(alloc, 0x60);
+                try appendU32Leb(&payload, alloc, sig.params);
+
+                var i: u32 = 0;
+
+                while (i < sig.params) : (i += 1) try payload.append(alloc, 0x7F);
+
+                if (sig.ret == .void) {
+                    try appendU32Leb(&payload, alloc, 0);
+                } else {
+                    try appendU32Leb(&payload, alloc, 1);
+                    try payload.append(alloc, 0x7F);
+                }
+            }
+
+            try appendSection(&module, alloc, 1, payload.items);
+        }
+
+        // Import section.
+        if (imports.items.len > 0) {
+            var payload: std.ArrayList(u8) = .empty;
+
+            try appendU32Leb(&payload, alloc, @intCast(imports.items.len));
+
+            for (imports.items, 0..) |imp, idx| {
+                try appendName(&payload, alloc, "env");
+                try appendName(&payload, alloc, imp.name);
+                try payload.append(alloc, 0x00); // function
+                try appendU32Leb(&payload, alloc, @intCast(idx));
+            }
+
+            try appendSection(&module, alloc, 2, payload.items);
+        }
+
+        // Function section.
+        if (defined.len > 0) {
+            var payload: std.ArrayList(u8) = .empty;
+
+            try appendU32Leb(&payload, alloc, @intCast(defined.len));
+
+            for (defined, 0..) |_, idx| {
+                try appendU32Leb(&payload, alloc, @intCast(imports.items.len + idx));
+            }
+
+            try appendSection(&module, alloc, 3, payload.items);
+        }
+
+        // Memory section.
+        if (self.data.items.len > 0) {
+            var payload: std.ArrayList(u8) = .empty;
+
+            try appendU32Leb(&payload, alloc, 1);
+            try payload.append(alloc, 0x00); // min only
+            try appendU32Leb(&payload, alloc, 1);
+            try appendSection(&module, alloc, 5, payload.items);
+        }
+
+        // Global section.
+        if (self.global_defs.items.len > 0) {
+            var payload: std.ArrayList(u8) = .empty;
+
+            try appendU32Leb(&payload, alloc, @intCast(self.global_defs.items.len));
+
+            for (self.global_defs.items) |g| {
+                try payload.append(alloc, 0x7F); // i32
+                try payload.append(alloc, 0x01); // mutable
+                try payload.append(alloc, 0x41); // i32.const
+
+                const value32 = std.math.cast(i32, g.value) orelse return self.fail("global '{s}' does not fit in i32", .{g.name});
+
+                try appendI32Leb(&payload, alloc, value32);
+                try payload.append(alloc, 0x0B);
+            }
+
+            try appendSection(&module, alloc, 6, payload.items);
+        }
+
+        // Export section.
+        var export_count: u32 = 0;
+
+        for (defined) |fc| {
+            if (fc.decl.exported) export_count += 1;
+        }
+
+        if (export_count > 0) {
+            var payload: std.ArrayList(u8) = .empty;
+
+            try appendU32Leb(&payload, alloc, export_count);
+
+            for (defined, 0..) |fc, idx| {
+                if (!fc.decl.exported) continue;
+
+                try appendName(&payload, alloc, fc.decl.name);
+                try payload.append(alloc, 0x00); // function
+                try appendU32Leb(&payload, alloc, @intCast(imports.items.len + idx));
+            }
+
+            try appendSection(&module, alloc, 7, payload.items);
+        }
+
+        // Code section.
+        if (defined.len > 0) {
+            var payload: std.ArrayList(u8) = .empty;
+
+            try appendU32Leb(&payload, alloc, @intCast(defined.len));
+
+            for (defined) |fc| {
+                var body: std.ArrayList(u8) = .empty;
+
+                if (fc.locals.len > 0) {
+                    try appendU32Leb(&body, alloc, 1); // one local group
+                    try appendU32Leb(&body, alloc, @intCast(fc.locals.len));
+                    try body.append(alloc, 0x7F);
+                } else {
+                    try appendU32Leb(&body, alloc, 0);
+                }
+
+                var locals = std.StringHashMap(u32).init(alloc);
+
+                for (fc.decl.params, 0..) |_, idx| {
+                    const wat = try std.fmt.allocPrint(alloc, "$p{d}", .{idx});
+
+                    try locals.put(wat, @intCast(idx));
+                }
+
+                for (fc.locals, 0..) |wat, idx| {
+                    try locals.put(wat, @intCast(fc.decl.params.len + idx));
+                }
+
+                var labels: std.ArrayList(?[]const u8) = .empty;
+
+                for (fc.instructions) |instruction| {
+                    try self.encodeInstr(&body, instruction, &labels, &locals, &func_index, &global_index);
+                }
+
+                try body.append(alloc, 0x0B); // end
+
+                try appendU32Leb(&payload, alloc, @intCast(body.items.len));
+                try payload.appendSlice(alloc, body.items);
+            }
+
+            try appendSection(&module, alloc, 10, payload.items);
+        }
+
+        // Data section.
+        if (self.data.items.len > 0) {
+            var payload: std.ArrayList(u8) = .empty;
+
+            try appendU32Leb(&payload, alloc, @intCast(self.data.items.len));
+
+            for (self.data.items) |d| {
+                try payload.append(alloc, 0x00); // active, memory 0
+                try payload.append(alloc, 0x41); // i32.const
+                try appendI32Leb(&payload, alloc, @intCast(d.offset));
+                try payload.append(alloc, 0x0B);
+                try appendU32Leb(&payload, alloc, @intCast(d.bytes.len + 1));
+                try payload.appendSlice(alloc, d.bytes);
+                try payload.append(alloc, 0);
+            }
+
+            try appendSection(&module, alloc, 11, payload.items);
+        }
+
+        return module.toOwnedSlice(alloc);
+    }
+};
+
+pub fn binOpWat(op: BinOp) []const u8 {
+    return switch (op) {
+        .add => "i32.add",
+        .sub => "i32.sub",
+        .mul => "i32.mul",
+        .div => "i32.div_s",
+        .mod => "i32.rem_s",
+        .eq => "i32.eq",
+        .ne => "i32.ne",
+        .lt => "i32.lt_s",
+        .le => "i32.le_s",
+        .gt => "i32.gt_s",
+        .ge => "i32.ge_s",
+        .and_, .or_ => unreachable,
+    };
+}
+
+fn appendFmt(list: *std.ArrayList(u8), alloc: Allocator, comptime fmt: []const u8, args: anytype) !void {
+    const text = try std.fmt.allocPrint(alloc, fmt, args);
+
+    try list.appendSlice(alloc, text);
+}
+
+pub fn appendWatStringZ(list: *std.ArrayList(u8), alloc: Allocator, data: []const u8) !void {
+    const hex = "0123456789abcdef";
+
+    try list.append(alloc, '"');
+
+    for (data) |b| {
+        if (b >= 32 and b < 127 and b != '"' and b != '\\') {
+            try list.append(alloc, b);
+        } else {
+            try list.append(alloc, '\\');
+            try list.append(alloc, hex[b >> 4]);
+            try list.append(alloc, hex[b & 15]);
+        }
+    }
+
+    try list.appendSlice(alloc, "\\00\"");
+}

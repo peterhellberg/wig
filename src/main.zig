@@ -1,0 +1,262 @@
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const common = @import("common.zig");
+const lexer_mod = @import("lexer.zig");
+const parser = @import("parser.zig");
+const compiler = @import("compiler.zig");
+const wex_api = @import("wex_api.zig");
+
+const Ctx = common.Ctx;
+const Lexer = lexer_mod.Lexer;
+const Parser = parser.Parser;
+const Compiler = compiler.Compiler;
+const Compiled = compiler.Compiled;
+const builtins = wex_api.builtins;
+const builtin_consts = wex_api.builtin_consts;
+
+// ---------------------------------------------------------------------------
+// Driver
+// ---------------------------------------------------------------------------
+
+const Command = enum { compile, check, builtins, init };
+
+const Options = struct {
+    command: Command = .compile,
+    input: []const u8 = "",
+    output: ?[]const u8 = null,
+    wat: ?[]const u8 = null,
+    print_wat: bool = false,
+};
+
+const starter_cart =
+    \\// A basic wex cart.
+    \\
+    \\var x: i32 = wex.WIDTH / 2;
+    \\var y: i32 = wex.HEIGHT / 2;
+    \\
+    \\export fn boot() void {
+    \\    wex.pal(0, 0x101820);
+    \\    wex.pal(10, 0x5FC9F8);
+    \\    wex.pal(12, 0xF4F4F4);
+    \\}
+    \\
+    \\export fn update() void {
+    \\    wex.cls(0);
+    \\
+    \\    if (wex.btn(wex.LEFT) != 0) { x -= 2; }
+    \\    if (wex.btn(wex.RIGHT) != 0) { x += 2; }
+    \\    if (wex.btn(wex.UP) != 0) { y -= 2; }
+    \\    if (wex.btn(wex.DOWN) != 0) { y += 2; }
+    \\
+    \\    if (x < 6) { x = 6; }
+    \\    if (x > wex.WIDTH - 6) { x = wex.WIDTH - 6; }
+    \\    if (y < 22) { y = 22; }
+    \\    if (y > wex.HEIGHT - 6) { y = wex.HEIGHT - 6; }
+    \\
+    \\    wex.circ(x, y, 5, 10);
+    \\    wex.text("HELLO WEX", 4, 4, 12);
+    \\}
+    \\
+;
+
+fn usage() void {
+    std.debug.print(
+        \\usage: wig input.wig [-o output.wasm] [--wat output.wat] [--print-wat]
+        \\       wig check input.wig
+        \\       wig builtins
+        \\       wig init name
+        \\
+        \\Compile a Wig source file to WebAssembly. `check` parses and compiles
+        \\without writing a file; `builtins` prints the wex API; `init` creates
+        \\name.wig with a starter cart.
+        \\
+    , .{});
+}
+
+fn parseArgs(ctx: *Ctx, args: []const [:0]const u8) !Options {
+    if (args.len < 2) {
+        usage();
+
+        return error.Usage;
+    }
+
+    if (std.mem.eql(u8, args[1], "builtins")) {
+        if (args.len != 2) return ctx.fail(null, "builtins takes no arguments", .{});
+
+        return .{ .command = .builtins };
+    }
+
+    if (std.mem.eql(u8, args[1], "init")) {
+        if (args.len < 3) return ctx.fail(null, "init expects a name", .{});
+
+        if (args.len > 3) return ctx.fail(null, "init takes one name", .{});
+
+        return .{ .command = .init, .input = args[2] };
+    }
+
+    if (std.mem.eql(u8, args[1], "check")) {
+        if (args.len < 3) return ctx.fail(null, "check expects an input file", .{});
+
+        if (args.len > 3) return ctx.fail(null, "check takes one input file", .{});
+
+        return .{ .command = .check, .input = args[2] };
+    }
+
+    if (std.mem.eql(u8, args[1], "-h") or std.mem.eql(u8, args[1], "--help")) {
+        usage();
+
+        return error.Usage;
+    }
+
+    var opts: Options = .{ .input = args[1] };
+    var i: usize = 2;
+
+    while (i < args.len) : (i += 1) {
+        const arg = args[i];
+
+        if (std.mem.eql(u8, arg, "-o") or std.mem.eql(u8, arg, "--output")) {
+            i += 1;
+
+            if (i >= args.len) return ctx.fail(null, "missing value for {s}", .{arg});
+
+            opts.output = args[i];
+        } else if (std.mem.eql(u8, arg, "--wat")) {
+            i += 1;
+
+            if (i >= args.len) return ctx.fail(null, "missing value for --wat", .{});
+
+            opts.wat = args[i];
+        } else if (std.mem.eql(u8, arg, "--print-wat")) {
+            opts.print_wat = true;
+        } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            usage();
+
+            return error.Usage;
+        } else {
+            return ctx.fail(null, "unknown argument '{s}'", .{arg});
+        }
+    }
+
+    return opts;
+}
+
+fn compileSource(ctx: *Ctx, src: []const u8) !Compiled {
+    var lex = Lexer{ .ctx = ctx, .src = src };
+
+    const tokens = try lex.tokenize();
+
+    var prs = Parser{ .ctx = ctx, .toks = tokens };
+
+    const program = try prs.parseProgram();
+
+    var comp = Compiler.init(ctx);
+
+    const wat = try comp.compile(program);
+    const wasm = try comp.encodeWasm(program);
+
+    return .{ .wat = wat, .wasm = wasm };
+}
+
+fn appendFmt(list: *std.ArrayList(u8), alloc: Allocator, comptime fmt: []const u8, args: anytype) !void {
+    const text = try std.fmt.allocPrint(alloc, fmt, args);
+
+    try list.appendSlice(alloc, text);
+}
+
+fn printBuiltins(alloc: Allocator, io: std.Io) !void {
+    var out: std.ArrayList(u8) = .empty;
+
+    for (builtin_consts) |c| {
+        try appendFmt(&out, alloc, "wex.{s} = {d}\n", .{ c.name, c.value });
+    }
+
+    for (builtins) |b| {
+        try appendFmt(&out, alloc, "wex.{s}(", .{b.name});
+
+        for (b.params, 0..) |_, idx| {
+            if (idx > 0) try out.appendSlice(alloc, ", ");
+
+            try out.appendSlice(alloc, "i32");
+        }
+
+        try out.appendSlice(alloc, if (b.ret == .void) ") void\n" else ") i32\n");
+    }
+
+    try std.Io.File.stdout().writeStreamingAll(io, out.items);
+}
+
+fn run(init: std.process.Init) !void {
+    const alloc = init.arena.allocator();
+    const io = init.io;
+    const args = try init.minimal.args.toSlice(alloc);
+
+    var ctx = Ctx{ .alloc = alloc, .path = if (args.len > 1) args[1] else "wig" };
+
+    const opts = parseArgs(&ctx, args) catch |err| switch (err) {
+        error.Usage => return,
+        else => return err,
+    };
+
+    if (opts.command == .init) {
+        const path = if (std.mem.endsWith(u8, opts.input, ".wig"))
+            opts.input
+        else
+            try std.fmt.allocPrint(alloc, "{s}.wig", .{opts.input});
+
+        const file = std.Io.Dir.cwd().createFile(io, path, .{ .exclusive = true }) catch |err| {
+            std.debug.print("wig: {s}: {s}\n", .{ path, @errorName(err) });
+
+            return error.InitFailed;
+        };
+        defer file.close(io);
+
+        try file.writeStreamingAll(io, starter_cart);
+        std.debug.print("created {s}\n", .{path});
+
+        return;
+    }
+
+    if (opts.command == .builtins) {
+        try printBuiltins(alloc, io);
+
+        return;
+    }
+
+    if (opts.input.len != 0) ctx.path = opts.input;
+
+    const src = std.Io.Dir.cwd().readFileAlloc(io, opts.input, alloc, .limited(8 * 1024 * 1024)) catch |err| {
+        std.debug.print("wig: {s}: {s}\n", .{ opts.input, @errorName(err) });
+
+        return err;
+    };
+
+    const compiled = try compileSource(&ctx, src);
+
+    if (opts.command == .check) return;
+
+    const output: []const u8 = opts.output orelse blk: {
+        const stem = if (std.mem.endsWith(u8, opts.input, ".wig")) opts.input[0 .. opts.input.len - 4] else opts.input;
+
+        break :blk try std.fmt.allocPrint(alloc, "{s}.wasm", .{stem});
+    };
+
+    if (opts.wat) |wat_path| {
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = wat_path, .data = compiled.wat });
+    }
+
+    if (opts.print_wat) std.debug.print("{s}", .{compiled.wat});
+
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = output, .data = compiled.wasm });
+}
+
+pub fn main(init: std.process.Init) void {
+    run(init) catch |err| switch (err) {
+        error.Usage => std.process.exit(0),
+        error.Compile => std.process.exit(1),
+        error.InitFailed => std.process.exit(1),
+        else => {
+            std.debug.print("wig: {s}\n", .{@errorName(err)});
+            std.process.exit(1);
+        },
+    };
+}

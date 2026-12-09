@@ -1,0 +1,505 @@
+const std = @import("std");
+const common = @import("common.zig");
+const ast = @import("ast.zig");
+const Ctx = common.Ctx;
+const Token = common.Token;
+
+const Type = ast.Type;
+const UnOp = ast.UnOp;
+const BinOp = ast.BinOp;
+const AssignOp = ast.AssignOp;
+const Expr = ast.Expr;
+const Block = ast.Block;
+const Stmt = ast.Stmt;
+const Param = ast.Param;
+const FuncDecl = ast.FuncDecl;
+const Item = ast.Item;
+const Program = ast.Program;
+
+// ---------------------------------------------------------------------------
+// Parser
+// ---------------------------------------------------------------------------
+
+const reserved = [_][]const u8{
+    "const",  "var",   "fn",       "export", "extern", "if",  "else", "while",
+    "return", "break", "continue", "true",   "false",  "and", "or",   "not",
+    "wex",
+};
+
+fn isReserved(text: []const u8) bool {
+    for (reserved) |word| {
+        if (std.mem.eql(u8, text, word)) return true;
+    }
+
+    return false;
+}
+
+fn isTypeName(text: []const u8) bool {
+    return std.mem.eql(u8, text, "i32") or std.mem.eql(u8, text, "u32") or
+        std.mem.eql(u8, text, "bool") or std.mem.eql(u8, text, "void");
+}
+
+const Error = error{ Compile, OutOfMemory };
+
+pub const Parser = struct {
+    ctx: *Ctx,
+    toks: []Token,
+    i: usize = 0,
+
+    pub fn peek(self: *Parser, n: usize) Token {
+        const idx = self.i + n;
+
+        return if (idx < self.toks.len) self.toks[idx] else self.toks[self.toks.len - 1];
+    }
+
+    pub fn at(self: *Parser, text: []const u8) bool {
+        return std.mem.eql(u8, self.peek(0).text, text);
+    }
+
+    pub fn accept(self: *Parser, text: []const u8) bool {
+        if (self.at(text)) {
+            self.i += 1;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    pub fn expect(self: *Parser, text: []const u8) !Token {
+        const tok = self.peek(0);
+
+        if (!std.mem.eql(u8, tok.text, text)) {
+            return self.ctx.fail(tok, "expected '{s}', got '{s}'", .{ text, tok.text });
+        }
+
+        self.i += 1;
+
+        return tok;
+    }
+
+    pub fn expectIdent(self: *Parser) ![]const u8 {
+        const tok = self.peek(0);
+
+        if (tok.kind != .ident or isReserved(tok.text)) {
+            return self.ctx.fail(tok, "expected an identifier", .{});
+        }
+
+        self.i += 1;
+
+        return tok.text;
+    }
+
+    pub fn parseType(self: *Parser) !Type {
+        const tok = self.peek(0);
+
+        if (tok.kind != .ident or !isTypeName(tok.text)) {
+            return self.ctx.fail(tok, "expected a type (i32, u32, bool or void)", .{});
+        }
+
+        self.i += 1;
+
+        return if (std.mem.eql(u8, tok.text, "void")) .void else .i32;
+    }
+
+    pub fn mkExpr(self: *Parser, expr: Expr) !*Expr {
+        const p = try self.ctx.alloc.create(Expr);
+
+        p.* = expr;
+
+        return p;
+    }
+
+    pub fn mkStmt(self: *Parser, stmt: Stmt) !*Stmt {
+        const p = try self.ctx.alloc.create(Stmt);
+
+        p.* = stmt;
+
+        return p;
+    }
+
+    pub fn parseProgram(self: *Parser) !Program {
+        var items: std.ArrayList(Item) = .empty;
+
+        while (self.peek(0).kind != .eof) {
+            if (self.accept("const")) {
+                const name = try self.expectIdent();
+
+                if (self.accept(":")) _ = try self.parseType();
+
+                _ = try self.expect("=");
+
+                const expr = try self.parseExpr();
+
+                _ = try self.expect(";");
+                try items.append(self.ctx.alloc, .{ .const_decl = .{ .name = name, .expr = expr } });
+            } else if (self.accept("var")) {
+                const name = try self.expectIdent();
+
+                if (self.accept(":")) _ = try self.parseType();
+
+                var init: ?*Expr = null;
+
+                if (self.accept("=")) init = try self.parseExpr();
+
+                _ = try self.expect(";");
+                try items.append(self.ctx.alloc, .{ .global = .{ .name = name, .init = init } });
+            } else if (self.accept("export")) {
+                _ = try self.expect("fn");
+                try items.append(self.ctx.alloc, .{ .func = try self.parseFn(true, false) });
+            } else if (self.accept("extern")) {
+                _ = try self.expect("fn");
+                try items.append(self.ctx.alloc, .{ .func = try self.parseFn(false, true) });
+            } else if (self.accept("fn")) {
+                try items.append(self.ctx.alloc, .{ .func = try self.parseFn(false, false) });
+            } else {
+                const tok = self.peek(0);
+
+                return self.ctx.fail(tok, "unexpected top-level token '{s}'", .{tok.text});
+            }
+        }
+
+        return items.toOwnedSlice(self.ctx.alloc);
+    }
+
+    pub fn parseFn(self: *Parser, export_: bool, extern_: bool) !FuncDecl {
+        const name = try self.expectIdent();
+
+        _ = try self.expect("(");
+
+        var params: std.ArrayList(Param) = .empty;
+
+        if (!self.at(")")) {
+            while (true) {
+                const pname = try self.expectIdent();
+
+                _ = try self.expect(":");
+
+                const ptype = try self.parseType();
+
+                if (ptype == .void) return self.ctx.fail(self.peek(0), "parameter cannot be void", .{});
+
+                try params.append(self.ctx.alloc, .{ .name = pname, .typ = ptype });
+
+                if (!self.accept(",")) break;
+            }
+        }
+
+        _ = try self.expect(")");
+
+        var ret: Type = .void;
+
+        if (self.accept(":")) {
+            ret = try self.parseType();
+        } else if (self.peek(0).kind == .ident and isTypeName(self.peek(0).text)) {
+            ret = try self.parseType();
+        }
+
+        if (extern_) {
+            _ = try self.expect(";");
+
+            return .{ .name = name, .params = try params.toOwnedSlice(self.ctx.alloc), .ret = ret, .body = null, .exported = export_, .extern_ = true };
+        }
+
+        const body = try self.parseBlock();
+
+        return .{ .name = name, .params = try params.toOwnedSlice(self.ctx.alloc), .ret = ret, .body = body, .exported = export_, .extern_ = false };
+    }
+
+    pub fn parseBlock(self: *Parser) !Block {
+        _ = try self.expect("{");
+
+        var stmts: std.ArrayList(*Stmt) = .empty;
+
+        while (!self.at("}")) {
+            if (self.peek(0).kind == .eof) return self.ctx.fail(self.peek(0), "unterminated block", .{});
+
+            try stmts.append(self.ctx.alloc, try self.parseStmt());
+        }
+
+        _ = try self.expect("}");
+
+        return stmts.toOwnedSlice(self.ctx.alloc);
+    }
+
+    pub fn parseStmt(self: *Parser) Error!*Stmt {
+        if (self.accept("var")) {
+            const name = try self.expectIdent();
+
+            if (self.accept(":")) _ = try self.parseType();
+
+            var init: ?*Expr = null;
+
+            if (self.accept("=")) init = try self.parseExpr();
+
+            _ = try self.expect(";");
+
+            return self.mkStmt(.{ .var_decl = .{ .name = name, .init = init } });
+        }
+
+        if (self.accept("if")) {
+            const cond = try self.parseExpr();
+            const then_block = try self.parseBlock();
+
+            var else_stmt: ?*Stmt = null;
+
+            if (self.accept("else")) {
+                if (self.at("if")) {
+                    else_stmt = try self.parseStmt();
+                } else {
+                    else_stmt = try self.mkStmt(.{ .block = try self.parseBlock() });
+                }
+            }
+
+            return self.mkStmt(.{ .if_ = .{ .cond = cond, .then_block = then_block, .else_stmt = else_stmt } });
+        }
+
+        if (self.accept("while")) {
+            const cond = try self.parseExpr();
+
+            return self.mkStmt(.{ .while_ = .{ .cond = cond, .body = try self.parseBlock() } });
+        }
+
+        if (self.accept("return")) {
+            var value: ?*Expr = null;
+
+            if (!self.at(";")) value = try self.parseExpr();
+
+            _ = try self.expect(";");
+
+            return self.mkStmt(.{ .return_ = value });
+        }
+
+        if (self.accept("break")) {
+            _ = try self.expect(";");
+
+            return self.mkStmt(.break_);
+        }
+
+        if (self.accept("continue")) {
+            _ = try self.expect(";");
+
+            return self.mkStmt(.continue_);
+        }
+
+        if (self.at("{")) {
+            return self.mkStmt(.{ .block = try self.parseBlock() });
+        }
+
+        if (self.accept(";")) {
+            return self.mkStmt(.nop);
+        }
+
+        if (self.peek(0).kind == .ident and !isReserved(self.peek(0).text)) {
+            const op_text = self.peek(1).text;
+
+            if (assignOp(op_text)) |op| {
+                const target = try self.expectIdent();
+
+                self.i += 1;
+
+                const value = try self.parseExpr();
+
+                _ = try self.expect(";");
+
+                return self.mkStmt(.{ .assign = .{ .target = target, .op = op, .value = value } });
+            }
+        }
+
+        const expr = try self.parseExpr();
+
+        _ = try self.expect(";");
+
+        return self.mkStmt(.{ .expr = expr });
+    }
+
+    pub fn parseExpr(self: *Parser) Error!*Expr {
+        return self.parseOr();
+    }
+
+    pub fn parseOr(self: *Parser) !*Expr {
+        var left = try self.parseAnd();
+
+        while (self.at("or") or self.at("||")) {
+            self.i += 1;
+            left = try self.mkExpr(.{ .binary = .{ .op = .or_, .left = left, .right = try self.parseAnd() } });
+        }
+
+        return left;
+    }
+
+    pub fn parseAnd(self: *Parser) !*Expr {
+        var left = try self.parseEquality();
+
+        while (self.at("and") or self.at("&&")) {
+            self.i += 1;
+            left = try self.mkExpr(.{ .binary = .{ .op = .and_, .left = left, .right = try self.parseEquality() } });
+        }
+
+        return left;
+    }
+
+    pub fn parseEquality(self: *Parser) !*Expr {
+        var left = try self.parseComparison();
+
+        while (self.at("==") or self.at("!=")) {
+            const op: BinOp = if (self.at("==")) .eq else .ne;
+
+            self.i += 1;
+            left = try self.mkExpr(.{ .binary = .{ .op = op, .left = left, .right = try self.parseComparison() } });
+        }
+
+        return left;
+    }
+
+    pub fn parseComparison(self: *Parser) !*Expr {
+        var left = try self.parseAdditive();
+
+        while (self.at("<") or self.at("<=") or self.at(">") or self.at(">=")) {
+            const op: BinOp = if (self.at("<")) .lt else if (self.at("<=")) .le else if (self.at(">")) .gt else .ge;
+
+            self.i += 1;
+            left = try self.mkExpr(.{ .binary = .{ .op = op, .left = left, .right = try self.parseAdditive() } });
+        }
+
+        return left;
+    }
+
+    pub fn parseAdditive(self: *Parser) !*Expr {
+        var left = try self.parseMultiplicative();
+
+        while (self.at("+") or self.at("-")) {
+            const op: BinOp = if (self.at("+")) .add else .sub;
+
+            self.i += 1;
+            left = try self.mkExpr(.{ .binary = .{ .op = op, .left = left, .right = try self.parseMultiplicative() } });
+        }
+
+        return left;
+    }
+
+    pub fn parseMultiplicative(self: *Parser) !*Expr {
+        var left = try self.parseUnary();
+
+        while (self.at("*") or self.at("/") or self.at("%")) {
+            const op: BinOp = if (self.at("*")) .mul else if (self.at("/")) .div else .mod;
+
+            self.i += 1;
+            left = try self.mkExpr(.{ .binary = .{ .op = op, .left = left, .right = try self.parseUnary() } });
+        }
+
+        return left;
+    }
+
+    pub fn parseUnary(self: *Parser) !*Expr {
+        if (self.at("-") or self.at("!") or self.at("not")) {
+            const op: UnOp = if (self.at("-")) .neg else .not;
+
+            self.i += 1;
+
+            return self.mkExpr(.{ .unary = .{ .op = op, .expr = try self.parseUnary() } });
+        }
+
+        return self.parsePrimary();
+    }
+
+    pub fn parsePrimary(self: *Parser) !*Expr {
+        const tok = self.peek(0);
+
+        if (tok.kind == .int) {
+            self.i += 1;
+
+            return self.mkExpr(.{ .int = tok.value });
+        }
+
+        if (tok.kind == .string) {
+            self.i += 1;
+
+            return self.mkExpr(.{ .str = tok.str });
+        }
+
+        if (std.mem.eql(u8, tok.text, "true")) {
+            self.i += 1;
+
+            return self.mkExpr(.{ .int = 1 });
+        }
+
+        if (std.mem.eql(u8, tok.text, "false")) {
+            self.i += 1;
+
+            return self.mkExpr(.{ .int = 0 });
+        }
+
+        if (tok.kind == .ident and std.mem.eql(u8, tok.text, "wex")) {
+            self.i += 1;
+            _ = try self.expect(".");
+
+            const member = try self.expectIdent();
+            const name = try std.fmt.allocPrint(self.ctx.alloc, "wex.{s}", .{member});
+
+            if (self.accept("(")) {
+                var args: std.ArrayList(*Expr) = .empty;
+
+                if (!self.at(")")) {
+                    while (true) {
+                        try args.append(self.ctx.alloc, try self.parseExpr());
+
+                        if (!self.accept(",")) break;
+                    }
+                }
+
+                _ = try self.expect(")");
+
+                return self.mkExpr(.{ .call = .{ .name = name, .args = try args.toOwnedSlice(self.ctx.alloc) } });
+            }
+
+            return self.mkExpr(.{ .ident = name });
+        }
+
+        if (tok.kind == .ident and !isReserved(tok.text)) {
+            const name = try self.expectIdent();
+
+            if (self.accept("(")) {
+                var args: std.ArrayList(*Expr) = .empty;
+
+                if (!self.at(")")) {
+                    while (true) {
+                        try args.append(self.ctx.alloc, try self.parseExpr());
+
+                        if (!self.accept(",")) break;
+                    }
+                }
+
+                _ = try self.expect(")");
+
+                return self.mkExpr(.{ .call = .{ .name = name, .args = try args.toOwnedSlice(self.ctx.alloc) } });
+            }
+
+            return self.mkExpr(.{ .ident = name });
+        }
+
+        if (self.accept("(")) {
+            const expr = try self.parseExpr();
+
+            _ = try self.expect(")");
+
+            return expr;
+        }
+
+        return self.ctx.fail(tok, "expected an expression, got '{s}'", .{tok.text});
+    }
+};
+
+pub fn assignOp(text: []const u8) ?AssignOp {
+    if (std.mem.eql(u8, text, "=")) return .set;
+
+    if (std.mem.eql(u8, text, "+=")) return .add;
+
+    if (std.mem.eql(u8, text, "-=")) return .sub;
+
+    if (std.mem.eql(u8, text, "*=")) return .mul;
+
+    if (std.mem.eql(u8, text, "/=")) return .div;
+
+    return null;
+}

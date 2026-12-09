@@ -1,0 +1,225 @@
+const std = @import("std");
+const common = @import("common.zig");
+const Ctx = common.Ctx;
+const Token = common.Token;
+
+const symbols2 = [_][]const u8{ "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=" };
+const symbols1 = "(){}:;,=+-*/%<>!.";
+
+pub const Lexer = struct {
+    ctx: *Ctx,
+    src: []const u8,
+    i: usize = 0,
+    line: u32 = 1,
+    col: u32 = 1,
+
+    pub fn tokenize(self: *Lexer) ![]Token {
+        var list: std.ArrayList(Token) = .empty;
+
+        while (self.i < self.src.len) {
+            if (try self.next()) |tok| {
+                try list.append(self.ctx.alloc, tok);
+            }
+        }
+
+        try list.append(self.ctx.alloc, .{
+            .kind = .eof,
+            .text = "",
+            .line = self.line,
+            .col = self.col,
+        });
+
+        return list.toOwnedSlice(self.ctx.alloc);
+    }
+
+    pub fn next(self: *Lexer) !?Token {
+        while (self.i < self.src.len) {
+            const c = self.src[self.i];
+
+            if (c == ' ' or c == '\t' or c == '\r') {
+                self.i += 1;
+                self.col += 1;
+
+                continue;
+            }
+
+            if (c == '\n') {
+                self.i += 1;
+                self.line += 1;
+                self.col = 1;
+
+                continue;
+            }
+
+            if (c == '/' and self.i + 1 < self.src.len and self.src[self.i + 1] == '/') {
+                while (self.i < self.src.len and self.src[self.i] != '\n') self.i += 1;
+
+                continue;
+            }
+
+            const start_line = self.line;
+            const start_col = self.col;
+
+            if (std.ascii.isDigit(c)) {
+                var j = self.i;
+                var base: u8 = 10;
+
+                if (c == '0' and j + 1 < self.src.len and (self.src[j + 1] == 'x' or self.src[j + 1] == 'X')) {
+                    base = 16;
+                    j += 2;
+                }
+
+                var value: i64 = 0;
+                var digits: usize = 0;
+
+                while (j < self.src.len) {
+                    const d = self.src[j];
+
+                    if (d == '_') {
+                        j += 1;
+
+                        continue;
+                    }
+
+                    const digit: ?u8 = if (base == 16)
+                        hexVal(d)
+                    else if (d >= '0' and d <= '9')
+                        d - '0'
+                    else
+                        null;
+
+                    if (digit == null) break;
+
+                    value = value * base + digit.?;
+                    digits += 1;
+                    j += 1;
+                }
+
+                if (digits == 0) return self.ctx.fail(.{ .kind = .int, .text = "", .line = start_line, .col = start_col }, "bad integer literal", .{});
+
+                const text = self.src[self.i..j];
+
+                self.col += @intCast(j - self.i);
+                self.i = j;
+
+                return Token{ .kind = .int, .text = text, .value = value, .line = start_line, .col = start_col };
+            }
+
+            if (std.ascii.isAlphabetic(c) or c == '_') {
+                var j = self.i + 1;
+
+                while (j < self.src.len and (std.ascii.isAlphanumeric(self.src[j]) or self.src[j] == '_')) j += 1;
+
+                const text = self.src[self.i..j];
+
+                self.col += @intCast(j - self.i);
+                self.i = j;
+
+                return Token{ .kind = .ident, .text = text, .line = start_line, .col = start_col };
+            }
+
+            if (c == '"') {
+                const data = try self.decodeString(start_line, start_col);
+
+                return Token{ .kind = .string, .text = "", .str = data, .line = start_line, .col = start_col };
+            }
+
+            if (self.i + 1 < self.src.len) {
+                const two = self.src[self.i .. self.i + 2];
+
+                for (symbols2) |sym| {
+                    if (std.mem.eql(u8, two, sym)) {
+                        self.i += 2;
+                        self.col += 2;
+
+                        return Token{ .kind = .sym, .text = sym, .line = start_line, .col = start_col };
+                    }
+                }
+            }
+
+            if (std.mem.indexOfScalar(u8, symbols1, c) != null) {
+                self.i += 1;
+                self.col += 1;
+
+                return Token{ .kind = .sym, .text = self.src[self.i - 1 .. self.i], .line = start_line, .col = start_col };
+            }
+
+            return self.ctx.fail(.{ .kind = .sym, .text = "", .line = start_line, .col = start_col }, "unexpected character {c}", .{c});
+        }
+
+        return null;
+    }
+
+    pub fn decodeString(self: *Lexer, start_line: u32, start_col: u32) ![]const u8 {
+        var buf: std.ArrayList(u8) = .empty;
+
+        self.i += 1;
+        self.col += 1;
+
+        while (self.i < self.src.len) {
+            const c = self.src[self.i];
+
+            if (c == '"') {
+                self.i += 1;
+                self.col += 1;
+
+                return buf.toOwnedSlice(self.ctx.alloc);
+            }
+
+            if (c == '\n') break;
+
+            if (c == '\\') {
+                self.i += 1;
+                self.col += 1;
+
+                if (self.i >= self.src.len) break;
+
+                const e = self.src[self.i];
+
+                switch (e) {
+                    'n' => try buf.append(self.ctx.alloc, 10),
+                    't' => try buf.append(self.ctx.alloc, 9),
+                    'r' => try buf.append(self.ctx.alloc, 13),
+                    '0' => try buf.append(self.ctx.alloc, 0),
+                    '\\' => try buf.append(self.ctx.alloc, 92),
+                    '"' => try buf.append(self.ctx.alloc, 34),
+                    'x' => {
+                        if (self.i + 2 >= self.src.len) break;
+
+                        const hi = hexVal(self.src[self.i + 1]) orelse break;
+                        const lo = hexVal(self.src[self.i + 2]) orelse break;
+
+                        try buf.append(self.ctx.alloc, hi * 16 + lo);
+
+                        self.i += 3;
+                        self.col += 3;
+
+                        continue;
+                    },
+                    else => return self.ctx.fail(.{ .kind = .string, .text = "", .line = start_line, .col = start_col }, "unknown escape \\{c}", .{e}),
+                }
+
+                self.i += 1;
+                self.col += 1;
+
+                continue;
+            }
+
+            try buf.append(self.ctx.alloc, c);
+
+            self.i += 1;
+            self.col += 1;
+        }
+
+        return self.ctx.fail(.{ .kind = .string, .text = "", .line = start_line, .col = start_col }, "unterminated string", .{});
+    }
+};
+
+fn hexVal(c: u8) ?u8 {
+    return switch (c) {
+        '0'...'9' => c - '0',
+        'a'...'f' => c - 'a' + 10,
+        'A'...'F' => c - 'A' + 10,
+        else => null,
+    };
+}
