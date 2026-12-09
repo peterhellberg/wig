@@ -27,11 +27,17 @@ function languageDocs(): Plugin {
         new URL("../docs/WIG.md", import.meta.url),
         "utf8",
       );
-      const body = (marked.parse(source) as string).replace(
-        /<h([1-6])>(.*?)<\/h\1>/gs,
-        (_, level, text) =>
-          `<h${level} id="${headingId(text, counts)}">${text}</h${level}>`,
-      );
+      const body = (marked.parse(source) as string)
+        .replace("<h1>The Wig Language</h1>", "<h1>Language</h1>")
+        .replace(
+          /<(\/?)h([1-5])>/g,
+          (_, close, level) => `<${close}h${Number(level) + 1}>`,
+        )
+        .replace(
+          /<h([1-6])>(.*?)<\/h\1>/gs,
+          (_, level, text) =>
+            `<h${level} id="${headingId(text, counts)}">${text}</h${level}>`,
+        );
 
       return html.replace(
         "<!-- language -->",
