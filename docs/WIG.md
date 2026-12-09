@@ -499,17 +499,13 @@ export fn update() void {
 A pure function:
 
 ```wig
-fn fact(n: i32) i32 {
+export fn fact(n: i32) i32 {
     var result: i32 = 1;
     while (n > 1) {
         result *= n;
         n -= 1;
     }
     return result;
-}
-
-export fn test_fact() i32 {
-    return fact(5);
 }
 ```
 

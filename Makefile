@@ -71,14 +71,16 @@ test: build
 		wasm-validate "$$tmp/tour.wasm"; \
 	fi; \
 	if command -v wasm-interp >/dev/null 2>&1; then \
-		out=$$(wasm-interp "$$tmp/smoke.wasm" -r test_add -a "i32:2" -a "i32:3"); \
-		echo "$$out" | grep -q 'test_add(i32:2, i32:3) => i32:5'; \
-		out=$$(wasm-interp "$$tmp/smoke.wasm" -r test_fact -a "i32:5"); \
-		echo "$$out" | grep -q 'test_fact(i32:5) => i32:120'; \
-		out=$$(wasm-interp "$$tmp/smoke.wasm" -r test_sum -a "i32:20"); \
-		echo "$$out" | grep -q 'test_sum(i32:20) => i32:31'; \
-		out=$$(wasm-interp "$$tmp/smoke.wasm" -r test_logic -a "i32:2" -a "i32:0"); \
-		echo "$$out" | grep -q 'test_logic(i32:2, i32:0) => i32:1'; \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" -r add -a "i32:2" -a "i32:3"); \
+		echo "$$out" | grep -q 'add(i32:2, i32:3) => i32:5'; \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" -r fact -a "i32:5"); \
+		echo "$$out" | grep -q 'fact(i32:5) => i32:120'; \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" -r sum -a "i32:20"); \
+		echo "$$out" | grep -q 'sum(i32:20) => i32:210'; \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" -r sum_control_flow -a "i32:20"); \
+		echo "$$out" | grep -q 'sum_control_flow(i32:20) => i32:31'; \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" -r between -a "i32:5" -a "i32:1" -a "i32:10"); \
+		echo "$$out" | grep -q 'between(i32:5, i32:1, i32:10) => i32:1'; \
 	fi; \
 	echo "wig tests passed"
 
