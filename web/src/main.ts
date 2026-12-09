@@ -23,10 +23,26 @@ const term = new Terminal({
     '"Source Code Pro", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   fontSize: 14,
   theme: {
-    background: "#1b1b1b",
-    foreground: "#e6e6e4",
-    cursor: "#a8d46a",
-    selectionBackground: "#3a3a38",
+    background: "#131313",
+    foreground: "#ddddc5",
+    cursor: "#ffb371",
+    selectionBackground: "#353534",
+    black: "#353534",
+    red: "#d35737",
+    green: "#97a950",
+    yellow: "#f9cf75",
+    blue: "#44677f",
+    magenta: "#c5b5ec",
+    cyan: "#88c5e8",
+    white: "#fefefe",
+    brightBlack: "#626566",
+    brightRed: "#d35737",
+    brightGreen: "#c1d64f",
+    brightYellow: "#ffd366",
+    brightBlue: "#7492cf",
+    brightMagenta: "#cdc0ff",
+    brightCyan: "#90d2f6",
+    brightWhite: "#f9f9f4",
   },
 });
 
@@ -129,7 +145,7 @@ async function boot(): Promise<void> {
   await pty.write("chmod +x wig 2>/dev/null || sudo chmod +x wig\n");
   await pty.write("export PATH=.:$PATH\n");
   await pty.write("clear\n");
-  await pty.write("printf '\\033[1;33mWig playground\\033[0m\\nTry: wig builtins\\n\\n'\n");
+  await pty.write("ls\n");
 
   setStatus("Running");
 }
