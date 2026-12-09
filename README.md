@@ -30,6 +30,10 @@ Install it into `~/.local/bin`:
 make install
 ```
 
+> [!TIP]
+> Override the install location with `make install PREFIX=/usr/local` or
+> `make install BINDIR=$HOME/bin`.
+
 ## Quick start
 
 Create a starter cart:
@@ -45,6 +49,10 @@ Compile it:
 ```sh
 ./zig-out/bin/wig mygame.wig -o mygame.wasm
 ```
+
+> [!TIP]
+> The output flag is optional: `./zig-out/bin/wig mygame.wig` writes
+> `mygame.wasm` next to the source.
 
 Check it without writing output:
 
@@ -111,6 +119,10 @@ Supported features include:
 - string literals stored in linear memory
 - the `wex` namespace for the host API
 
+> [!NOTE]
+> Wig has no structs, arrays, pointers or user-defined types. Every value is an
+> i32, or `void` for a function result.
+
 The wex API includes `wex.cls`, `wex.pset`, `wex.rect`, `wex.circ`, `wex.line`,
 `wex.tri`, `wex.blit`, `wex.pal`, `wex.text`, `wex.btn`, `wex.btnp`, `wex.mx`,
 `wex.my` and `wex.mbtn`, plus `wex.WIDTH`, `wex.HEIGHT` and the button constants
@@ -157,6 +169,10 @@ echo 'autocmd BufRead,BufNewFile *.wig setfiletype wig' \
 
 For the Wii's Vim, use `~/.vim/ftdetect` and `~/.vim/ftplugin`.
 
+> [!TIP]
+> The editor file also maps `§` to signature help and buffer-local
+> `<Tab>`/`<S-Tab>`/`<CR>` completion keys; these only apply in `.wig` buffers.
+
 ## Cross-compiling for the Wii
 
 Wig can be cross-compiled for NetBSD on the Wii:
@@ -173,6 +189,10 @@ make wii
 
 The result is written to `zig-out/wii/bin/wig`.
 
+> [!IMPORTANT]
+> This cross-compiles the Wig compiler itself for NetBSD/powerpc. The carts it
+> produces are ordinary `.wasm` files and are independent of the host target.
+
 ## Make targets
 
 | Target | Purpose |
@@ -183,6 +203,10 @@ The result is written to `zig-out/wii/bin/wig`.
 | `make test` | Check examples and run the Wig smoke test |
 | `make fmt` | Run `wzl -w`, then `zig fmt` |
 | `make clean` | Remove `zig-out` and `.zig-cache` |
+
+> [!TIP]
+> `make test` is the quickest pre-commit check: it compiles the examples and
+> runs the pure-Wig smoke test.
 
 ## Project layout
 
