@@ -13,6 +13,7 @@ pub const AssignOp = enum { set, add, sub, mul, div };
 pub const Expr = union(enum) {
     int: i64,
     str: []const u8,
+    bytes: []*Expr,
     ident: []const u8,
     unary: struct { op: UnOp, expr: *Expr },
     binary: struct { op: BinOp, left: *Expr, right: *Expr },

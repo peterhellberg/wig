@@ -418,6 +418,26 @@ pub const Parser = struct {
             return self.mkExpr(.{ .str = tok.str });
         }
 
+        if (self.at(".") and std.mem.eql(u8, self.peek(1).text, "{")) {
+            self.i += 2;
+
+            var items: std.ArrayList(*Expr) = .empty;
+
+            if (!self.at("}")) {
+                while (true) {
+                    try items.append(self.ctx.alloc, try self.parseExpr());
+
+                    if (!self.accept(",")) break;
+
+                    if (self.at("}")) break;
+                }
+            }
+
+            _ = try self.expect("}");
+
+            return self.mkExpr(.{ .bytes = try items.toOwnedSlice(self.ctx.alloc) });
+        }
+
         if (std.mem.eql(u8, tok.text, "true")) {
             self.i += 1;
 

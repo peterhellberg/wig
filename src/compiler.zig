@@ -58,6 +58,15 @@ pub const Compiled = struct { wat: []const u8, wasm: []const u8 };
 
 pub const LoopLabels = struct { brk: []const u8, cont: []const u8 };
 
+const FuncSig = struct { params: u32, ret: Type };
+
+fn funcSigIndex(sigs: []const FuncSig, sig: FuncSig) ?u32 {
+    for (sigs, 0..) |existing, idx| {
+        if (existing.params == sig.params and existing.ret == sig.ret) return @intCast(idx);
+    }
+    return null;
+}
+
 pub const Compiler = struct {
     ctx: *Ctx,
     consts: std.StringHashMap(i64),
@@ -206,7 +215,7 @@ pub const Compiler = struct {
 
     pub fn exprType(self: *Compiler, expr: *Expr) !Type {
         return switch (expr.*) {
-            .int, .str, .unary, .binary => .i32,
+            .int, .str, .bytes, .unary, .binary => .i32,
             .ident => |name| (try self.resolve(name)).typ,
             .call => |call| blk: {
                 if (wexMember(call.name)) |member| {
@@ -286,6 +295,17 @@ pub const Compiler = struct {
         switch (expr.*) {
             .int => |v| try self.line("i32.const {d}", .{v}),
             .str => |bytes| try self.line("i32.const {d}", .{try self.internString(bytes)}),
+            .bytes => |items| {
+                const data = try self.ctx.alloc.alloc(u8, items.len);
+                for (items, 0..) |item, idx| {
+                    const value = try self.constEval(item);
+                    if (value < 0 or value > 255) {
+                        return self.fail("byte value {d} is outside 0..255", .{value});
+                    }
+                    data[idx] = @intCast(value);
+                }
+                try self.line("i32.const {d}", .{try self.internString(data)});
+            },
             .ident => |name| try self.emitGet(try self.resolve(name)),
             .unary => |u| {
                 switch (u.op) {
@@ -806,13 +826,28 @@ pub const Compiler = struct {
             try global_index.put(wat, @intCast(idx));
         }
 
-        const Sig = struct { params: u32, ret: Type };
+        var sigs: std.ArrayList(FuncSig) = .empty;
+        var type_of: std.ArrayList(u32) = .empty;
 
-        var sigs: std.ArrayList(Sig) = .empty;
+        for (imports.items) |imp| {
+            const sig = FuncSig{ .params = imp.params, .ret = imp.ret };
+            const type_index = funcSigIndex(sigs.items, sig) orelse blk: {
+                const idx: u32 = @intCast(sigs.items.len);
+                try sigs.append(alloc, sig);
+                break :blk idx;
+            };
+            try type_of.append(alloc, type_index);
+        }
 
-        for (imports.items) |imp| try sigs.append(alloc, .{ .params = imp.params, .ret = imp.ret });
-
-        for (defined) |fc| try sigs.append(alloc, .{ .params = @intCast(fc.decl.params.len), .ret = fc.decl.ret });
+        for (defined) |fc| {
+            const sig = FuncSig{ .params = @intCast(fc.decl.params.len), .ret = fc.decl.ret };
+            const type_index = funcSigIndex(sigs.items, sig) orelse blk: {
+                const idx: u32 = @intCast(sigs.items.len);
+                try sigs.append(alloc, sig);
+                break :blk idx;
+            };
+            try type_of.append(alloc, type_index);
+        }
 
         var module: std.ArrayList(u8) = .empty;
 
@@ -853,7 +888,7 @@ pub const Compiler = struct {
                 try appendName(&payload, alloc, "env");
                 try appendName(&payload, alloc, imp.name);
                 try payload.append(alloc, 0x00); // function
-                try appendU32Leb(&payload, alloc, @intCast(idx));
+                try appendU32Leb(&payload, alloc, type_of.items[idx]);
             }
 
             try appendSection(&module, alloc, 2, payload.items);
@@ -866,7 +901,7 @@ pub const Compiler = struct {
             try appendU32Leb(&payload, alloc, @intCast(defined.len));
 
             for (defined, 0..) |_, idx| {
-                try appendU32Leb(&payload, alloc, @intCast(imports.items.len + idx));
+                try appendU32Leb(&payload, alloc, type_of.items[imports.items.len + idx]);
             }
 
             try appendSection(&module, alloc, 3, payload.items);

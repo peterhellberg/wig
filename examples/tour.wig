@@ -59,9 +59,19 @@ export fn update() void {
 
     // Blit a tiny 4x4 palette-index bitmap.
     if (sprite == 0) {
-        wex.blit("\x05\x05\x05\x05\x05\x0c\x0c\x05\x05\x0c\x0c\x05\x05\x05\x05\x05", 128, 28, 4, 4, 0);
+        wex.blit(.{
+            0x05, 0x05, 0x05, 0x05,
+            0x05, 0x0C, 0x0C, 0x05,
+            0x05, 0x0C, 0x0C, 0x05,
+            0x05, 0x05, 0x05, 0x05,
+        }, 128, 28, 4, 4, 0);
     } else {
-        wex.blit("\x04\x04\x04\x04\x04\x05\x05\x04\x04\x05\x05\x04\x04\x04\x04\x04", 128, 28, 4, 4, 0);
+        wex.blit(.{
+            0x04, 0x04, 0x04, 0x04,
+            0x04, 0x05, 0x05, 0x04,
+            0x04, 0x05, 0x05, 0x04,
+            0x04, 0x04, 0x04, 0x04,
+        }, 128, 28, 4, 4, 0);
     }
     wex.text("BLIT", 124, 40, 12);
 
