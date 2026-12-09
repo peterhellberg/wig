@@ -103,29 +103,82 @@ async function get(path: string): Promise<Response> {
   return response;
 }
 
-async function runCart(ctx: HostCommandContext, work: MemoryFs): Promise<string> {
-  const name = ctx.args[0] ?? "bounce.wasm";
+function resolveWorkPath(
+  command: string,
+  ctx: HostCommandContext,
+  name: string,
+  work: MemoryFs,
+): { fsPath: string; target: string } {
   const cwd = ctx.cwd.endsWith("/") ? ctx.cwd : `${ctx.cwd}/`;
   const target = decodeURIComponent(new URL(name, `file://${cwd}`).pathname);
 
   if (!target.startsWith(`${WIG_ROOT}/`)) {
-    throw new Error(`run: only files under ${WIG_ROOT} can be run`);
+    throw new Error(`${command}: only files under ${WIG_ROOT} can be used`);
   }
 
   const fsPath = target.slice(WIG_ROOT.length);
   if (!work.exists(fsPath)) {
-    throw new Error(`run: ${target}: no such file`);
+    throw new Error(`${command}: ${target}: no such file`);
   }
+
+  return { fsPath, target };
+}
+
+async function runCart(ctx: HostCommandContext, work: MemoryFs): Promise<string> {
+  const name = ctx.args[0] ?? "bounce.wasm";
+  const { fsPath, target } = resolveWorkPath("run", ctx, name, work);
 
   const loaded = await startBytes(work.readFile(fsPath));
   if (!loaded) {
-    throw new Error(`run: ${target}: could not start cart`);
+    throw new Error(
+      `run: ${target}: could not start cart (carts need boot/update; use call for a plain module)`,
+    );
   }
 
   if (screenElement instanceof HTMLElement) screenElement.focus();
   setCartStatus(`running ${name}`);
 
   return `Running ${target} on the canvas.\n`;
+}
+
+async function callExport(ctx: HostCommandContext, work: MemoryFs): Promise<string> {
+  const name = ctx.args[0] ?? "smoke.wasm";
+  const { fsPath, target } = resolveWorkPath("call", ctx, name, work);
+  const fn = ctx.args[1];
+
+  let instance: WebAssembly.Instance;
+  try {
+    // The lib types this as Instance for byte input, but engines return
+    // { module, instance } there.
+    const result = (await WebAssembly.instantiate(
+      work.readFile(fsPath),
+    )) as WebAssembly.Instance | { instance: WebAssembly.Instance };
+    instance = result instanceof WebAssembly.Instance ? result : result.instance;
+  } catch (error) {
+    throw new Error(
+      `call: ${target}: ${String(error)} (wex carts need run instead)`,
+    );
+  }
+
+  if (!fn) {
+    return `Exports: ${Object.keys(instance.exports).join(" ")}\n`;
+  }
+
+  const exported = instance.exports[fn];
+  if (typeof exported !== "function") {
+    throw new Error(`call: ${target}: no function export "${fn}"`);
+  }
+
+  const args = ctx.args.slice(2).map((arg) => {
+    const value = Number(arg);
+    if (!Number.isFinite(value)) {
+      throw new Error(`call: ${fn}: "${arg}" is not a number`);
+    }
+    return value;
+  });
+
+  const result = (exported as (...args: number[]) => unknown)(...args);
+  return `${fn}${result === undefined ? "" : ` = ${String(result)}`}\n`;
 }
 
 async function boot(): Promise<void> {
@@ -137,17 +190,17 @@ async function boot(): Promise<void> {
   setStatus("Downloading the Wig toolchain…");
 
   const wig = new Uint8Array(await (await get("tools/bin/wig")).arrayBuffer());
-  const [bounce, tour, test, language] = await Promise.all([
+  const [bounce, tour, smoke, language] = await Promise.all([
     get("examples/bounce.wig").then((response) => response.text()),
     get("examples/tour.wig").then((response) => response.text()),
-    get("examples/wig-test.wig").then((response) => response.text()),
+    get("examples/smoke.wig").then((response) => response.text()),
     get("docs/WIG.md").then((response) => response.text()),
   ]);
   const work = new MemoryFs({
     wig,
     "bounce.wig": bounce,
     "tour.wig": tour,
-    "wig-test.wig": test,
+    "smoke.wig": smoke,
     "WIG.md": language,
   });
 
@@ -160,6 +213,7 @@ async function boot(): Promise<void> {
     },
     commands: {
       run: (ctx) => runCart(ctx, work),
+      call: (ctx) => callExport(ctx, work),
     },
   });
 
