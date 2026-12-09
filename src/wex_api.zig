@@ -57,3 +57,11 @@ pub fn wexMember(name: []const u8) ?[]const u8 {
 
     return name[4..];
 }
+
+test "wex lookups" {
+    try std.testing.expect(builtin("pal") != null);
+    try std.testing.expect(builtin("nope") == null);
+    try std.testing.expectEqual(@as(?i64, 320), builtinConst("WIDTH"));
+    try std.testing.expectEqualStrings("pal", wexMember("wex.pal").?);
+    try std.testing.expect(wexMember("pal") == null);
+}

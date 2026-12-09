@@ -223,3 +223,27 @@ fn hexVal(c: u8) ?u8 {
         else => null,
     };
 }
+
+test "tokenizes comments, numbers, symbols and strings" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+    var ctx = Ctx{ .alloc = alloc, .path = "test.wig" };
+    var lex = Lexer{
+        .ctx = &ctx,
+        .src = "// comment\n0xFF 1_000 wex.pal += != \"A\\nB\\x43\"",
+    };
+
+    const toks = try lex.tokenize();
+
+    try std.testing.expectEqual(@as(i64, 255), toks[0].value);
+    try std.testing.expectEqual(@as(i64, 1000), toks[1].value);
+    try std.testing.expectEqualStrings("wex", toks[2].text);
+    try std.testing.expectEqualStrings(".", toks[3].text);
+    try std.testing.expectEqualStrings("pal", toks[4].text);
+    try std.testing.expectEqualStrings("+=", toks[5].text);
+    try std.testing.expectEqualStrings("!=", toks[6].text);
+    try std.testing.expectEqualStrings("A\nBC", toks[7].str);
+    try std.testing.expect(toks[8].kind == .eof);
+}

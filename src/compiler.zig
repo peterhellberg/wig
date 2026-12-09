@@ -1113,3 +1113,14 @@ pub fn appendWatStringZ(list: *std.ArrayList(u8), alloc: Allocator, data: []cons
 
     try list.appendSlice(alloc, "\\00\"");
 }
+
+test "function signature deduplication" {
+    const sigs = [_]FuncSig{
+        .{ .params = 1, .ret = .i32 },
+        .{ .params = 0, .ret = .void },
+    };
+
+    try std.testing.expectEqual(@as(?u32, 0), funcSigIndex(&sigs, .{ .params = 1, .ret = .i32 }));
+    try std.testing.expectEqual(@as(?u32, 1), funcSigIndex(&sigs, .{ .params = 0, .ret = .void }));
+    try std.testing.expectEqual(@as(?u32, null), funcSigIndex(&sigs, .{ .params = 2, .ret = .i32 }));
+}

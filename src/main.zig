@@ -384,3 +384,37 @@ test "byte literal constants can be passed to blit" {
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 3) \"HI\\00\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $imp_blit") != null);
 }
+
+test "nested loops branch to the nearest labels" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\export fn f() void {
+        \\    var i: i32 = 0;
+        \\    while (i < 2) {
+        \\        var j: i32 = 0;
+        \\        while (j < 2) {
+        \\            if (j == 1) { break; }
+        \\            j += 1;
+        \\        }
+        \\        i += 1;
+        \\    }
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "br $brk2") != null);
+}
+
+test "extern functions are imported when called" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\extern fn tone(freq: i32) void;
+        \\export fn f() void { tone(440); }
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(import \"env\" \"tone\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $ext_tone") != null);
+}

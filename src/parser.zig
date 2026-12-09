@@ -523,3 +523,38 @@ pub fn assignOp(text: []const u8) ?AssignOp {
 
     return null;
 }
+
+test "parses precedence and trailing commas" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+    var ctx = Ctx{ .alloc = alloc, .path = "test.wig" };
+    const lexer = @import("lexer.zig");
+    var lex = lexer.Lexer{
+        .ctx = &ctx,
+        .src =
+        \\fn f() i32 { return 1 + 2 * 3; }
+        \\export fn g() void { wex.blit(.{ 1, 2, }, 0, 0, 1, 1, 0); }
+        ,
+    };
+    const toks = try lex.tokenize();
+    var parser = Parser{ .ctx = &ctx, .toks = toks };
+    const program = try parser.parseProgram();
+
+    try std.testing.expectEqual(@as(usize, 2), program.len);
+
+    const body = program[0].func.body.?;
+    const ret = body[0].return_.?;
+
+    switch (ret.*) {
+        .binary => |b| {
+            try std.testing.expectEqual(BinOp.add, b.op);
+            switch (b.right.*) {
+                .binary => |r| try std.testing.expectEqual(BinOp.mul, r.op),
+                else => return error.TestUnexpectedResult,
+            }
+        },
+        else => return error.TestUnexpectedResult,
+    }
+}
