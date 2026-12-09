@@ -157,6 +157,7 @@ h1 {
 
 .panel-head {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
@@ -181,21 +182,28 @@ h1 {
 }
 
 .icon-button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 14px;
+  height: 14px;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
+  border: 0;
+  border-radius: 4px;
   background: none;
   color: var(--muted);
   cursor: pointer;
 }
 
+/* Keep the touch target comfortable without making the header taller. */
+.icon-button::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
 .icon-button:hover {
-  border-color: var(--border);
   color: var(--text);
 }
 
