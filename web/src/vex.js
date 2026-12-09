@@ -1162,7 +1162,6 @@ let loadGeneration = 0;
 let cartLoading = false;
 let pendingInstantiations = 0;
 let bootState = null;
-const DEFAULT_TITLE = "vex";
 
 // Cached view: rebuilding a Uint8Array on every text()/blit()/title() call
 // is pure GC churn, so only refresh when the instance changed (hot-reload)
@@ -1198,17 +1197,7 @@ function readCString(ptr)
 
 function title(ptr)
 {
-    const value = readCString(ptr);
-
-    if (bootState)
-    {
-        bootState.title = value;
-        bootState.titleSet = true;
-    }
-    else
-    {
-        document.title = value;
-    }
+    // Disabled in the playground: a wex cart must not change the page title.
 }
 
 //// Part 5: Core pixel routines
@@ -1958,7 +1947,6 @@ function snapshotCartState()
         cachedBuffer,
         palette: palette.slice(),
         pixels: pixels.slice(),
-        title: document.title,
         prevButtons,
         pressedButtons,
     };
@@ -1972,7 +1960,6 @@ function restoreCartState(state)
     cachedBuffer = state.cachedBuffer;
     palette.set(state.palette);
     pixels.set(state.pixels);
-    document.title = state.title;
     prevButtons = state.prevButtons;
     pressedButtons = state.pressedButtons;
 }
@@ -1986,8 +1973,6 @@ async function instantiateCart(bytes, generation = loadGeneration)
     const previous = snapshotCartState();
     const state = {
         generation,
-        title: DEFAULT_TITLE,
-        titleSet: false,
         audio: [[], [], [], []],
     };
     bootState = state;
@@ -2047,7 +2032,6 @@ async function instantiateCart(bytes, generation = loadGeneration)
 
         prevButtons = buttonMask();
         pressedButtons = 0;
-        document.title = state.titleSet ? state.title : DEFAULT_TITLE;
         clearAudio();
         for (let ch = 0; ch < 4; ch++)
         {
