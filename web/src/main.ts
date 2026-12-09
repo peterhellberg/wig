@@ -134,11 +134,20 @@ async function runCart(ctx: HostCommandContext, work: MemoryFs): Promise<string>
   const name = ctx.args[0] ?? "bounce.wasm";
   const { fsPath, target } = resolveWorkPath("run", ctx, name, work);
 
-  const loaded = await startBytes(work.readFile(fsPath));
+  let loaded: boolean;
+  try {
+    loaded = await startBytes(work.readFile(fsPath));
+  } catch (error) {
+    if (String(error).includes("no update() export")) {
+      throw new Error(
+        `run: ${target}: no update() export (not a cart); use \`call ${name} <function> [args...]\` instead`,
+      );
+    }
+    throw error;
+  }
+
   if (!loaded) {
-    throw new Error(
-      `run: ${target}: could not start cart (carts need boot/update; use call for a plain module)`,
-    );
+    throw new Error(`run: ${target}: the cart was replaced before it started`);
   }
 
   if (screenElement instanceof HTMLElement) screenElement.focus();
