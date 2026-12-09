@@ -13,6 +13,12 @@ const statusElement = document.getElementById("status");
 const cartStatusElement = document.getElementById("cart-status");
 const screenElement = document.getElementById("screen");
 
+// vex.js calls preventDefault() on pointerdown, which suppresses the
+// browser's default focus-on-click, so focus the canvas explicitly.
+screenElement?.addEventListener("pointerdown", (event) => {
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+});
+
 if (!terminalElement) {
   throw new Error("missing #terminal element");
 }
@@ -231,15 +237,33 @@ async function boot(): Promise<void> {
     term: "xterm-256color",
   });
 
+  // Hide the shell's boot commands: they are typed into the pty, so they
+  // would otherwise flash on screen before `clear`. The terminal is shown
+  // again once the clear has run (the marker below), just before `ls`.
+  terminalElement?.classList.add("booting");
+  const bootMarker = "\x1e";
+  const decoder = new TextDecoder();
+  let booted = false;
+
   void pty.output
     .pipeTo(
       new WritableStream<Uint8Array>({
         write(chunk) {
+          if (!booted) {
+            const text = decoder.decode(chunk, { stream: true });
+            const at = text.indexOf(bootMarker);
+            if (at < 0) return;
+            booted = true;
+            terminalElement?.classList.remove("booting");
+            term.write(text.slice(at + 1));
+            return;
+          }
           term.write(chunk);
         },
       }),
     )
     .catch((error: unknown) => {
+      terminalElement?.classList.remove("booting");
       term.writeln(`\r\n[output error] ${String(error)}`);
     });
 
@@ -255,6 +279,7 @@ async function boot(): Promise<void> {
     "sudo rm -f /usr/lib/kw/bin/bun /usr/lib/kw/bin/bunx /usr/lib/kw/bin/claude /usr/lib/kw/bin/fx /usr/lib/kw/bin/node /usr/lib/kw/bin/npm /usr/lib/kw/bin/npx /usr/lib/kw/bin/opencode /usr/lib/kw/bin/uv /usr/lib/kw/bin/uvx\n",
   );
   await pty.write("clear\n");
+  await pty.write(`printf '\\036'\n`);
   await pty.write("ls\n");
 
   setStatus("Running");
@@ -263,5 +288,6 @@ async function boot(): Promise<void> {
 
 boot().catch((error: unknown) => {
   setStatus("Failed to boot");
+  terminalElement?.classList.remove("booting");
   term.writeln(`\r\n[boot error] ${String(error)}`);
 });

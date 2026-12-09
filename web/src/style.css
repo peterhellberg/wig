@@ -184,6 +184,10 @@ h1 {
   height: 100%;
 }
 
+#terminal.booting .xterm {
+  visibility: hidden;
+}
+
 .terminal-panel:focus-within {
   border-color: var(--green);
   box-shadow: 0 0 0 2px var(--tint-green);
