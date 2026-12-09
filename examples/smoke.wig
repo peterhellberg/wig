@@ -1,8 +1,9 @@
 // A pure-Wig smoke test, with no wex imports. Exports functions for a host
-// to call by name; use `call smoke.wasm test_add` in the playground.
+// to call by name with arguments; use `call smoke.wasm test_add 2 3` in the
+// playground.
 //
 //   ./zig-out/bin/wig examples/smoke.wig -o /tmp/smoke.wasm
-//   wasm-interp /tmp/smoke.wasm --run-all-exports
+//   wasm-interp /tmp/smoke.wasm -r test_add -a "i32:2" -a "i32:3"
 
 fn add(a: i32, b: i32) i32 {
     return a + b;
@@ -33,21 +34,19 @@ fn sum_to(n: i32) i32 {
     return s;
 }
 
-export fn test_add() i32 {
-    return add(2, 3);
+export fn test_add(a: i32, b: i32) i32 {
+    return add(a, b);
 }
 
-export fn test_fact() i32 {
-    return fact(5);
+export fn test_fact(n: i32) i32 {
+    return fact(n);
 }
 
-export fn test_sum() i32 {
-    return sum_to(20);
+export fn test_sum(n: i32) i32 {
+    return sum_to(n);
 }
 
-export fn test_logic() i32 {
-    var a: i32 = 2;
-    var b: i32 = 0;
+export fn test_logic(a: i32, b: i32) i32 {
     if (a != 0 and b == 0) {
         return 1;
     }

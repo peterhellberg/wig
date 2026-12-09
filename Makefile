@@ -71,11 +71,14 @@ test: build
 		wasm-validate "$$tmp/tour.wasm"; \
 	fi; \
 	if command -v wasm-interp >/dev/null 2>&1; then \
-		out=$$(wasm-interp "$$tmp/smoke.wasm" --run-all-exports); \
-		echo "$$out" | grep -q 'test_add() => i32:5'; \
-		echo "$$out" | grep -q 'test_fact() => i32:120'; \
-		echo "$$out" | grep -q 'test_sum() => i32:31'; \
-		echo "$$out" | grep -q 'test_logic() => i32:1'; \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" -r test_add -a "i32:2" -a "i32:3"); \
+		echo "$$out" | grep -q 'test_add(i32:2, i32:3) => i32:5'; \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" -r test_fact -a "i32:5"); \
+		echo "$$out" | grep -q 'test_fact(i32:5) => i32:120'; \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" -r test_sum -a "i32:20"); \
+		echo "$$out" | grep -q 'test_sum(i32:20) => i32:31'; \
+		out=$$(wasm-interp "$$tmp/smoke.wasm" -r test_logic -a "i32:2" -a "i32:0"); \
+		echo "$$out" | grep -q 'test_logic(i32:2, i32:0) => i32:1'; \
 	fi; \
 	echo "wig tests passed"
 

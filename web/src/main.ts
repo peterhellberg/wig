@@ -177,6 +177,12 @@ async function callExport(ctx: HostCommandContext, work: MemoryFs): Promise<stri
     return value;
   });
 
+  if (args.length !== exported.length) {
+    throw new Error(
+      `call: ${fn}: expects ${exported.length} argument(s), got ${args.length}`,
+    );
+  }
+
   const result = (exported as (...args: number[]) => unknown)(...args);
   return `${fn}${result === undefined ? "" : ` = ${String(result)}`}\n`;
 }
