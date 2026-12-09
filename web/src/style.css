@@ -257,6 +257,17 @@ h1 {
   background: var(--surface);
 }
 
+.language h2,
+.language h3,
+.language h4 {
+  margin: 1.6em 0 0.5em;
+  line-height: 1.2;
+}
+
+.language h2:first-child {
+  margin-top: 0;
+}
+
 .language h3 {
   padding-bottom: 0.25em;
   border-bottom: 1px solid var(--border);
@@ -268,11 +279,45 @@ h1 {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-2);
+  line-height: 1.45;
 }
 
 .language pre code {
   padding: 0;
   background: none;
+}
+
+.language .tok-comment {
+  color: #626566;
+  font-style: italic;
+}
+
+.language .tok-keyword {
+  color: #cdc0ff;
+}
+
+.language .tok-type {
+  color: #90d2f6;
+}
+
+.language .tok-string {
+  color: #c1d64f;
+}
+
+.language .tok-number {
+  color: #ffd366;
+}
+
+.language .tok-wex {
+  color: #ffb371;
+}
+
+.language .tok-function {
+  color: #7492cf;
+}
+
+.language .tok-punct {
+  color: #a0a09c;
 }
 
 .language blockquote {
