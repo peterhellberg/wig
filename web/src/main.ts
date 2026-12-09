@@ -337,6 +337,7 @@ async function boot(): Promise<void> {
             booted = true;
             terminalElement?.classList.remove("booting");
             term.write(text.slice(at + 1));
+            term.focus();
             return;
           }
           term.write(chunk);
@@ -364,7 +365,6 @@ async function boot(): Promise<void> {
   await pty.write("ls\n");
 
   setStatus("Running");
-  term.focus();
 }
 
 boot().catch((error: unknown) => {
