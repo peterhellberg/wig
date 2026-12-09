@@ -427,7 +427,7 @@ h1 {
 @media (min-width: 900px) {
   .toc {
     float: right;
-    width: 360px;
+    width: 280px;
     margin: 0 0 1.6em 2em;
     columns: 1;
     column-gap: 0;
