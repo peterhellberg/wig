@@ -90,9 +90,9 @@ function showUnsupported(): void {
   notice.setAttribute("role", "status");
   notice.innerHTML = `
     <svg viewBox="0 0 48 48" aria-hidden="true">
-      <rect x="6" y="9" width="36" height="25" rx="3" />
-      <path d="M18 41h12M24 34v7" />
-      <path class="slash" d="M9 36 39 7" />
+      <rect x="6" y="9" width="36" height="24" rx="3.5" />
+      <path d="M19 40h10M24 33v7" />
+      <path class="slash" d="M12 31 36 11" />
     </svg>
     <h2>This browser can't run the playground</h2>
     <p>The Linux guest needs WebAssembly JSPI, which this browser doesn't support yet.</p>

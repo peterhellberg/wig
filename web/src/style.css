@@ -208,18 +208,20 @@ h1 {
 }
 
 .terminal-notice svg {
-  width: 56px;
-  height: 56px;
-  margin-bottom: 16px;
-  color: var(--yellow);
+  width: 48px;
+  height: 48px;
+  margin-bottom: 14px;
+  color: var(--muted);
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 1.75;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .terminal-notice svg .slash {
   stroke: var(--red);
+  stroke-width: 2.25;
 }
 
 .terminal-notice h2 {
