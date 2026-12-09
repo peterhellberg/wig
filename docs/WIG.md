@@ -105,7 +105,9 @@ const MASK: i32 = 0xFF;
 
 Constants are evaluated at compile time in source order. A constant
 initializer may use integer literals, earlier constants, `wex` constants and
-constant operators. Forward references to later constants are not supported.
+constant operators. It may also be a string or byte literal; such a constant
+evaluates to its memory address when used. Forward references to later
+constants are not supported.
 
 Top-level constants are compile-time values; they do not occupy WebAssembly
 memory or globals.

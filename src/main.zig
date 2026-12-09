@@ -366,3 +366,21 @@ test "byte literals share data with strings" {
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.wat, "(data "));
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 0) \"A\\0a\\00\"") != null);
 }
+
+test "byte literal constants can be passed to blit" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\const SPRITE = .{ 0x41, 0x42, };
+        \\const LABEL = "HI";
+        \\export fn f() void {
+        \\    wex.blit(SPRITE, 0, 0, 2, 1, 0);
+        \\    wex.text(LABEL, 0, 0, 1);
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 0) \"AB\\00\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 3) \"HI\\00\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $imp_blit") != null);
+}

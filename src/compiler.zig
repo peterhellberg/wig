@@ -37,11 +37,14 @@ const appendSection = wasm.appendSection;
 
 const SymbolKind = enum { constant, local, global };
 
+const ConstValue = union(enum) { int: i64, data: []const u8 };
+
 const Symbol = struct {
     kind: SymbolKind,
     wat: []const u8 = "",
     typ: Type = .i32,
     value: i64 = 0,
+    data: ?[]const u8 = null,
 };
 
 pub const Data = struct { offset: u32, bytes: []const u8 };
@@ -69,7 +72,7 @@ fn funcSigIndex(sigs: []const FuncSig, sig: FuncSig) ?u32 {
 
 pub const Compiler = struct {
     ctx: *Ctx,
-    consts: std.StringHashMap(i64),
+    consts: std.StringHashMap(ConstValue),
     globals: std.StringHashMap(Symbol),
     funcs: std.StringHashMap(FuncDecl),
     externs: std.StringHashMap(FuncDecl),
@@ -94,7 +97,7 @@ pub const Compiler = struct {
 
         return .{
             .ctx = ctx,
-            .consts = std.StringHashMap(i64).init(alloc),
+            .consts = std.StringHashMap(ConstValue).init(alloc),
             .globals = std.StringHashMap(Symbol).init(alloc),
             .funcs = std.StringHashMap(FuncDecl).init(alloc),
             .externs = std.StringHashMap(FuncDecl).init(alloc),
@@ -131,7 +134,12 @@ pub const Compiler = struct {
 
         if (self.globals.get(name)) |sym| return sym;
 
-        if (self.consts.get(name)) |value| return .{ .kind = .constant, .typ = .i32, .value = value };
+        if (self.consts.get(name)) |value| {
+            return switch (value) {
+                .int => |v| .{ .kind = .constant, .typ = .i32, .value = v },
+                .data => |d| .{ .kind = .constant, .typ = .i32, .data = d },
+            };
+        }
 
         return self.fail("unknown name '{s}'", .{name});
     }
@@ -162,7 +170,12 @@ pub const Compiler = struct {
                     return self.fail("constant expression cannot use '{s}'", .{name});
                 }
 
-                if (self.consts.get(name)) |v| break :blk v;
+                if (self.consts.get(name)) |value| {
+                    switch (value) {
+                        .int => |v| break :blk v,
+                        .data => return self.fail("constant expression cannot use data constant '{s}'", .{name}),
+                    }
+                }
 
                 return self.fail("constant expression cannot use '{s}'", .{name});
             },
@@ -195,6 +208,33 @@ pub const Compiler = struct {
                 };
             },
             else => self.fail("expected a constant expression", .{}),
+        };
+    }
+
+    pub fn evalConstValue(self: *Compiler, expr: *Expr) !ConstValue {
+        return switch (expr.*) {
+            .str => |s| .{ .data = s },
+            .bytes => |items| blk: {
+                const data = try self.ctx.alloc.alloc(u8, items.len);
+                for (items, 0..) |item, idx| {
+                    const value = try self.constEval(item);
+                    if (value < 0 or value > 255) {
+                        return self.fail("byte value {d} is outside 0..255", .{value});
+                    }
+                    data[idx] = @intCast(value);
+                }
+                break :blk .{ .data = data };
+            },
+            .ident => |name| blk: {
+                if (self.consts.get(name)) |value| {
+                    switch (value) {
+                        .data => break :blk value,
+                        .int => {},
+                    }
+                }
+                break :blk .{ .int = try self.constEval(expr) };
+            },
+            else => .{ .int = try self.constEval(expr) },
         };
     }
 
@@ -277,7 +317,13 @@ pub const Compiler = struct {
 
     pub fn emitGet(self: *Compiler, sym: Symbol) !void {
         switch (sym.kind) {
-            .constant => try self.line("i32.const {d}", .{sym.value}),
+            .constant => {
+                if (sym.data) |bytes| {
+                    try self.line("i32.const {d}", .{try self.internString(bytes)});
+                } else {
+                    try self.line("i32.const {d}", .{sym.value});
+                }
+            },
             .local => try self.line("local.get {s}", .{sym.wat}),
             .global => try self.line("global.get {s}", .{sym.wat}),
         }
@@ -558,7 +604,7 @@ pub const Compiler = struct {
                 .const_decl => |c| {
                     if (self.consts.contains(c.name)) return self.fail("constant '{s}' is already declared", .{c.name});
 
-                    try self.consts.put(c.name, try self.constEval(c.expr));
+                    try self.consts.put(c.name, try self.evalConstValue(c.expr));
                 },
                 else => {},
             }
