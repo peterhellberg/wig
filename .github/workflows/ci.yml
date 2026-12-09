@@ -31,5 +31,12 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Cache the unkernel guest image
+        uses: actions/cache@v6
+        with:
+          path: web/public/distros/alpine.erofs
+          key: unkernel-alpine-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: |
+            unkernel-alpine-
       - name: Build the web playground
         run: make web
