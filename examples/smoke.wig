@@ -1,9 +1,13 @@
 // A pure-Wig smoke test, with no wex imports. The exports are ordinary
-// functions, callable by name from a host with arguments; use
-// `call smoke.wasm add 2 3` in the playground.
+// functions, callable by name from a host with arguments.
 //
-//   ./zig-out/bin/wig examples/smoke.wig -o /tmp/smoke.wasm
-//   wasm-interp /tmp/smoke.wasm -r add -a "i32:2" -a "i32:3"
+//   # in the playground:
+//     wig smoke.wig
+//     call smoke.wasm add 2 3   # call <file> <function> [args...]
+//
+//   # natively:
+//     wig examples/smoke.wig -o /tmp/smoke.wasm
+//     wasm-interp /tmp/smoke.wasm -r add -a "i32:2" -a "i32:3"
 
 export fn add(a: i32, b: i32) i32 {
     return a + b;

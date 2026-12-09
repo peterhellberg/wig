@@ -1,7 +1,12 @@
 // Wex builtin tour: uses every wex.* function and constant.
 //
-//   ./zig-out/bin/wig examples/tour.wig -o /tmp/tour.wasm
-//   wex /tmp/tour.wasm
+//   # in the playground:
+//     wig tour.wig
+//     run tour.wasm
+//
+//   # natively:
+//     wig examples/tour.wig -o examples/tour.wasm
+//     wex examples/tour.wasm
 
 const SPRITE_A = .{
     0x0, 0x0, 0x6, 0x6, 0x6, 0x6, 0x0, 0x0,

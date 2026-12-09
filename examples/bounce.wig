@@ -1,7 +1,12 @@
 // Wig on wex: a tiny bouncing-orb cart.
 //
-//   ./zig-out/bin/wig examples/bounce.wig -o examples/bounce.wasm
-//   wex examples/bounce.wasm
+//   # in the playground:
+//     wig bounce.wig
+//     run bounce.wasm
+//
+//   # natively:
+//     wig examples/bounce.wig -o examples/bounce.wasm
+//     wex examples/bounce.wasm
 
 var x: i32 = 160;
 var y: i32 = 90;
