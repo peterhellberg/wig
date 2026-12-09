@@ -1,15 +1,6 @@
-" Wig language support for Vim/Neovim.
+" Wig completion and signature helpers for Vim/Neovim.
 "
-" Source this file from your vimrc, or drop it in a plugin directory:
-"
-"   source /path/to/netbsd-wasm3/wig/editors/wig.vim
-"
-" Provides *.wig filetype detection, wex.* completion and basic syntax
-" highlighting. Use <C-x><C-o> or <C-x><C-u> in insert mode, or <Tab> after
-" wex. to open completion. <Tab>/<S-Tab> move through the list and <CR>
-" accepts. Press § on a function name to show its signature.
-"
-" Keep s:wex in sync with the output of `wig builtins`.
+" Keep s:wex and s:wex_signatures in sync with `wig builtins`.
 
 let s:wex = [
       \ 'wex.WIDTH',
@@ -61,7 +52,7 @@ let s:wex_signatures = {
       \ 'wex.mbtn': 'wex.mbtn(button: i32) i32',
       \ }
 
-function! WigComplete(findstart, base) abort
+function! wig#Complete(findstart, base) abort
   if a:findstart
     let line = getline('.')
     let col = col('.') - 1
@@ -81,7 +72,7 @@ function! WigComplete(findstart, base) abort
   return matches
 endfunction
 
-function! WigInsert(key) abort
+function! wig#Insert(key) abort
   if pumvisible()
     if a:key ==# 'tab'
       return "\<C-n>"
@@ -154,7 +145,7 @@ function! s:UserSignature(name) abort
   return ''
 endfunction
 
-function! WigSignatureText() abort
+function! wig#SignatureText() abort
   let word = s:WordUnderCursor()
   let sig = get(s:wex_signatures, word, '')
   if empty(sig)
@@ -163,8 +154,8 @@ function! WigSignatureText() abort
   return sig
 endfunction
 
-function! WigSignature() abort
-  let sig = WigSignatureText()
+function! wig#Signature() abort
+  let sig = wig#SignatureText()
   if empty(sig)
     echohl WarningMsg
     echomsg 'No signature for ' . s:WordUnderCursor()
@@ -175,57 +166,3 @@ function! WigSignature() abort
     echohl None
   endif
 endfunction
-
-function! WigSyntax() abort
-  syntax clear
-
-  syntax keyword wigKeyword const var fn export extern if else while
-        \ return break continue
-  syntax keyword wigBoolean true false
-  syntax keyword wigOperator and or not
-  syntax keyword wigType i32 u32 bool void
-
-  syntax match wigNumber /\<0[xX][0-9a-fA-F_]\+\>/
-  syntax match wigNumber /\<\d[0-9_]*\>/
-  syntax region wigString start=/"/ skip=/\\"/ end=/"/
-  syntax match wigComment /\/\/.*$/
-
-  syntax match wigWex /\<wex\>/
-  syntax match wigWexMember /\.\h\w*/
-
-  highlight def link wigKeyword Keyword
-  highlight def link wigBoolean Boolean
-  highlight def link wigOperator Operator
-  highlight def link wigType Type
-  highlight def link wigNumber Number
-  highlight def link wigString String
-  highlight def link wigComment Comment
-  highlight def link wigWex Special
-  highlight def link wigWexMember Function
-
-  let b:current_syntax = 'wig'
-endfunction
-
-function! WigSetup() abort
-  setlocal omnifunc=WigComplete completefunc=WigComplete
-  nnoremap <buffer> <silent> § :call WigSignature()<CR>
-  inoremap <buffer> <expr> <Tab> WigInsert('tab')
-  inoremap <buffer> <expr> <S-Tab> WigInsert('stab')
-  inoremap <buffer> <expr> <CR> WigInsert('enter')
-  call WigSyntax()
-endfunction
-
-augroup wig
-  autocmd!
-  autocmd BufRead,BufNewFile *.wig setfiletype wig
-  autocmd FileType wig call WigSetup()
-  autocmd Syntax wig call WigSyntax()
-augroup END
-
-" Also apply to the current buffer when this file is sourced after opening it.
-if expand('%:e') ==# 'wig' && &filetype !=# 'wig'
-  setfiletype wig
-endif
-if &filetype ==# 'wig'
-  call WigSetup()
-endif
