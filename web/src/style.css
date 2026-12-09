@@ -175,8 +175,8 @@ h1 {
 }
 
 #terminal {
-  height: clamp(380px, calc(100vh - 220px), 900px);
-  min-height: 380px;
+  height: clamp(360px, calc(100vh - 300px), 820px);
+  min-height: 360px;
   padding: 10px;
 }
 
@@ -206,13 +206,6 @@ h1 {
 #screen:focus {
   border-color: var(--green);
   box-shadow: 0 0 0 2px var(--tint-green);
-}
-
-.screen-note {
-  margin: 0;
-  padding: 10px 12px 14px;
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .hints {
