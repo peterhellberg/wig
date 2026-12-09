@@ -21,9 +21,9 @@ const page = `<!doctype html>
   header a { color:var(--muted); text-decoration:none; font-size:14px; }
   header a:hover { color:var(--link); }
   header .brand { color:var(--text); font:700 22px/1 "Source Code Pro",ui-monospace,monospace; }
-  main { width:min(1070px,calc(100% - 32px)); margin:18px auto 26px; padding:clamp(22px,4vw,44px); border:1px solid var(--border); border-radius:18px; background:var(--surface); }
+  main { width:min(1070px,calc(100% - 32px)); margin:10px auto 18px; padding:clamp(18px,3vw,32px); border:1px solid var(--border); border-radius:16px; background:var(--surface); }
   h1,h2,h3,h4 { color:var(--text); line-height:1.2; margin-top:1.6em; }
-  h1 { margin-top:0; font-size:clamp(34px,5vw,52px); letter-spacing:-.03em; }
+  h1 { margin:0 0 8px; font-size:clamp(28px,4vw,44px); line-height:1.05; letter-spacing:-.02em; }
   h2 { padding-bottom:.25em; border-bottom:1px solid var(--border); }
   code { color:var(--code); background:var(--surface-2); padding:.1em .3em; border-radius:.25em; font-family:"Source Code Pro",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.92em; }
   pre { overflow:auto; padding:16px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); }
