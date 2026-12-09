@@ -15,6 +15,7 @@ wex host API. There are no structs, arrays, pointers or user-defined types.
 - Zig 0.17.1 or compatible
 - `make` (optional, for the convenience targets)
 - Vim or Neovim (optional, for editor support)
+- Node.js and npm (for the web playground)
 
 ## Build
 
@@ -181,6 +182,29 @@ Restart the editor, then open a `.wig` file. For the Wii's Vim, add the same
 > The editor files map `§` to signature help and buffer-local
 > `<Tab>`/`<S-Tab>`/`<CR>` completion keys; these only apply in `.wig` buffers.
 
+## Web playground
+
+The `web/` directory builds a static documentation and playground site. It
+generates HTML from `docs/WIG.md` and boots a small Linux shell in the browser
+with [unkernel](https://github.com/pithings/unkernel), with Wig mounted inside
+the guest.
+
+```sh
+make web
+```
+
+The first build installs the npm dependencies, downloads the Alpine guest
+image, cross-builds Wig for `aarch64-linux-musl`, and writes the site to
+`web/dist/`.
+
+- `make web-deps` installs the npm dependencies
+- `make web-docs` regenerates `web/public/docs.html` from `docs/WIG.md`
+- `make web` builds the complete static site
+
+The site is deployed to
+[peterhellberg.github.io/wig](https://peterhellberg.github.io/wig/) by
+`.github/workflows/pages.yml`.
+
 ## Cross-compiling for the Wii
 
 Wig can be cross-compiled for NetBSD on the Wii:
@@ -210,12 +234,15 @@ The result is written to `zig-out/wii/bin/wig`.
 | `make wii` | Cross-build for `powerpc-netbsd`, CPU 750 |
 | `make test` | Run unit tests and check the examples |
 | `make fmt` | Run `wzl -w`, then `zig fmt` |
+| `make web` | Build the static docs and browser playground |
+| `make web-docs` | Generate the HTML documentation |
+| `make web-deps` | Install the web dependencies |
 | `make release` | Build Linux, Wii, Windows and macOS release archives |
 | `make release-linux` | Build the Linux archive |
 | `make release-wii` | Build the NetBSD/powerpc archive |
 | `make release-windows` | Build the Windows archive |
 | `make release-macos` | Build the macOS archive |
-| `make clean` | Remove `zig-out`, `.zig-cache` and `release` |
+| `make clean` | Remove build, release and generated web artifacts |
 
 > [!TIP]
 > `make test` is the quickest pre-commit check: it compiles the examples and
@@ -225,7 +252,9 @@ The result is written to `zig-out/wii/bin/wig`.
 
 ```
 .
-├── .github/workflows/ci.yml
+├── .github/workflows/
+│   ├── ci.yml
+│   └── pages.yml
 ├── .gitignore
 ├── LICENSE
 ├── README.md
@@ -242,6 +271,14 @@ The result is written to `zig-out/wii/bin/wig`.
 │   ├── bounce.wig
 │   ├── tour.wig
 │   └── wig-test.wig
+├── web/
+│   ├── index.html
+│   ├── package.json
+│   ├── scripts/render-docs.mjs
+│   ├── src/main.ts
+│   ├── src/style.css
+│   ├── tsconfig.json
+│   └── vite.config.ts
 └── src/
     ├── main.zig       CLI driver
     ├── common.zig     Shared context and tokens

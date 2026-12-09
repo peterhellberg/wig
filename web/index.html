@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wig playground</title>
+    <meta
+      name="description"
+      content="Try the Wig language in a Linux shell running in your browser."
+    />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./">wig</a>
+      <nav>
+        <a href="docs.html">Language docs</a>
+        <a href="https://github.com/peterhellberg/wig">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="intro">
+        <h1>Try Wig in your browser</h1>
+        <p>
+          This page boots a small Linux system with
+          <a href="https://github.com/pithings/unkernel">unkernel</a> and gives
+          you a terminal with the Wig compiler at <code>/work/wig</code>.
+        </p>
+        <p id="status" class="status">Starting…</p>
+      </section>
+
+      <section class="terminal-card" aria-label="Wig terminal">
+        <div id="terminal"></div>
+      </section>
+
+      <section class="hints">
+        <h2>Quick commands</h2>
+        <ul>
+          <li><code>wig builtins</code> — list the wex API</li>
+          <li><code>wig init demo</code> — create <code>demo.wig</code></li>
+          <li><code>wig check demo.wig</code> — compile without output</li>
+          <li><code>wig demo.wig -o demo.wasm --wat demo.wat</code></li>
+          <li><code>vi bounce.wig</code> — start from the example</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <span>Wig is a small language for wex carts.</span>
+      <a href="https://peterhellberg.github.io/wig/">peterhellberg.github.io/wig</a>
+    </footer>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

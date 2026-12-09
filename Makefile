@@ -19,6 +19,10 @@ WINDOWS_TAG ?= amd64
 MACOS_TAG ?= aarch64
 WII_TAG ?= netbsd-powerpc
 
+WEB_DIR ?= web
+WEB_PUBLIC := $(WEB_DIR)/public
+UNKERNEL_DISTRO_URL ?= https://github.com/pithings/unkernel/releases/latest/download/alpine.erofs
+
 # Every archive carries the binary, documentation and Wig examples.
 define stage_release
 	@cp README.md LICENSE "$(1)/"
@@ -29,6 +33,7 @@ endef
 
 .PHONY: all build install wii test clean fmt
 .PHONY: release release-linux release-wii release-windows release-macos
+.PHONY: web web-deps web-docs
 
 all: build
 
@@ -79,7 +84,33 @@ fmt:
 	$(ZIG) fmt build.zig src/*.zig
 
 clean:
-	rm -rf zig-out .zig-cache $(RELEASE_DIR)
+	rm -rf zig-out .zig-cache $(RELEASE_DIR) $(WEB_DIR)/dist
+	rm -rf $(WEB_PUBLIC)/docs.html $(WEB_PUBLIC)/tools $(WEB_PUBLIC)/distros $(WEB_PUBLIC)/examples
+
+
+web-deps:
+	cd $(WEB_DIR) && npm ci --no-audit --no-fund
+
+web-docs: web-deps
+	cd $(WEB_DIR) && node scripts/render-docs.mjs
+
+# Build the browser playground: the Linux guest image, an aarch64 Wig binary
+# to run inside it, the generated docs and the Vite bundle.
+web: web-docs
+	@mkdir -p "$(WEB_PUBLIC)/tools" "$(WEB_PUBLIC)/distros" "$(WEB_PUBLIC)/examples"
+	$(ZIG) build -Dtarget=aarch64-linux-musl -Doptimize=ReleaseFast \
+		--prefix "$(CURDIR)/$(WEB_PUBLIC)/tools"
+	@test -f "$(WEB_PUBLIC)/distros/alpine.erofs" || { \
+		if command -v curl >/dev/null 2>&1; then \
+			curl -L --fail -o "$(WEB_PUBLIC)/distros/alpine.erofs" "$(UNKERNEL_DISTRO_URL)"; \
+		elif command -v wget >/dev/null 2>&1; then \
+			wget -O "$(WEB_PUBLIC)/distros/alpine.erofs" "$(UNKERNEL_DISTRO_URL)"; \
+		else \
+			echo "need curl or wget to download alpine.erofs"; exit 1; \
+		fi; \
+	}
+	@cp examples/*.wig "$(WEB_PUBLIC)/examples/"
+	cd $(WEB_DIR) && npm run build
 
 release-linux:
 	@echo "==> Linux release"
