@@ -17,10 +17,10 @@ const page = `<!doctype html>
   body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 Georgia,Cambria,"Times New Roman",serif; }
   a { color:var(--link); }
   a:hover { color:#fff; }
-  header { display:flex; align-items:baseline; justify-content:space-between; gap:16px; width:min(1070px,calc(100% - 32px)); margin:18px auto 0; padding:14px 22px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
-  header a { color:var(--muted); text-decoration:none; }
+  header { display:flex; align-items:baseline; justify-content:space-between; gap:18px; width:min(1070px,calc(100% - 32px)); margin:10px auto 0; padding:10px 18px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+  header a { color:var(--muted); text-decoration:none; font-size:14px; }
   header a:hover { color:var(--link); }
-  header .brand { color:var(--text); font:700 24px/1 "Source Code Pro",ui-monospace,monospace; }
+  header .brand { color:var(--text); font:700 22px/1 "Source Code Pro",ui-monospace,monospace; }
   main { width:min(1070px,calc(100% - 32px)); margin:18px auto 26px; padding:clamp(22px,4vw,44px); border:1px solid var(--border); border-radius:18px; background:var(--surface); }
   h1,h2,h3,h4 { color:var(--text); line-height:1.2; margin-top:1.6em; }
   h1 { margin-top:0; font-size:clamp(34px,5vw,52px); letter-spacing:-.03em; }
@@ -33,6 +33,9 @@ const page = `<!doctype html>
   th,td { padding:8px 10px; border:1px solid var(--border); text-align:left; }
   th { background:var(--surface-2); }
   hr { border:0; border-top:1px solid var(--border); }
+  @media (max-width:600px) {
+    header { width:calc(100% - 16px); margin-top:8px; padding:12px 14px; }
+  }
 </style>
 </head>
 <body>
