@@ -13,7 +13,7 @@
     <header class="site-header">
       <a class="brand" href="./">wig</a>
       <nav>
-        <a href="docs.html">Language docs</a>
+        <a href="docs.html">Docs</a>
         <a href="https://github.com/peterhellberg/wig">GitHub</a>
       </nav>
     </header>
@@ -23,9 +23,9 @@
         <h1>Try Wig in your browser</h1>
         <p>
           A small Linux system boots with
-          <a href="https://github.com/pithings/unkernel">unkernel</a>. The Wig
-          compiler is in <code>/home/user/wig</code>, and compiled carts can be
-          run on the canvas with <code>run</code>.
+          <a href="https://github.com/pithings/unkernel">unkernel</a>. Wig is in
+          <code>/home/user/wig</code>, and compiled carts run on the canvas with
+          <code>run</code>.
         </p>
         <p id="status" class="status">Starting…</p>
       </section>
@@ -39,31 +39,33 @@
           <div id="terminal" aria-label="Wig terminal"></div>
         </div>
 
-        <div class="panel screen-panel">
-          <div class="panel-head">
-            <span>cart output</span>
-            <span id="cart-status" class="panel-detail">idle</span>
+        <div class="side-column">
+          <div class="panel screen-panel">
+            <div class="panel-head">
+              <span>cart output</span>
+              <span id="cart-status" class="panel-detail">idle</span>
+            </div>
+            <div class="screen-wrap">
+              <canvas id="screen" tabindex="0"></canvas>
+            </div>
+            <p class="screen-note">
+              Compile, then run: <code>wig bounce.wig</code> and
+              <code>run bounce.wasm</code>
+            </p>
           </div>
-          <div class="screen-wrap">
-            <canvas id="screen" tabindex="0"></canvas>
-          </div>
-          <p class="screen-note">
-            Compile, then run: <code>wig bounce.wig -o bounce.wasm</code> and
-            <code>run bounce.wasm</code>
-          </p>
-        </div>
-      </section>
 
-      <section class="hints">
-        <h2>Quick commands</h2>
-        <ul>
-          <li><code>wig builtins</code> - list the wex API</li>
-          <li><code>wig init demo</code> - create <code>demo.wig</code></li>
-          <li><code>wig check demo.wig</code> - compile without output</li>
-          <li><code>wig bounce.wig -o bounce.wasm</code> - build a cart</li>
-          <li><code>run bounce.wasm</code> - run it on the canvas</li>
-          <li><code>vi bounce.wig</code> - edit the example</li>
-        </ul>
+          <section class="hints">
+            <h2>Quick commands</h2>
+            <ul>
+              <li><code>wig builtins</code> - list the wex API</li>
+              <li><code>wig init demo</code> - create <code>demo.wig</code></li>
+              <li><code>wig check demo.wig</code> - compile without output</li>
+              <li><code>wig bounce.wig</code> - build a cart</li>
+              <li><code>run bounce.wasm</code> - run it on the canvas</li>
+              <li><code>vi bounce.wig</code> - edit the example</li>
+            </ul>
+          </section>
+        </div>
       </section>
     </main>
 
