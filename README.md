@@ -116,7 +116,7 @@ Supported features include:
 - functions, parameters, recursion
 - `if`/`else`, `while`, `break`, `continue`, `return`
 - arithmetic, comparisons, short-circuiting `and`/`or`
-- string literals stored in linear memory
+- string and byte literals stored in linear memory
 - the `wex` namespace for the host API
 
 > [!NOTE]
@@ -144,33 +144,27 @@ Compile the examples:
 
 ## Editor support
 
-[`editors/wig.vim`](editors/wig.vim) provides Vim/Neovim support:
+[`editors/`](editors/) is a Vim/Neovim runtime directory providing filetype
+detection, syntax highlighting, `wex.*` completion, signature help and
+buffer-local insert mappings.
 
-- `.wig` filetype detection
-- syntax highlighting
-- `wex.*` completion: `<Tab>` after `wex.`, `<Tab>`/`<S-Tab>` to move,
-  `<CR>` to accept
-- `§` on a function name to show its signature
-
-Source it directly:
+Add it to `runtimepath`. From Vim:
 
 ```vim
-:source /path/to/wig/editors/wig.vim
+set runtimepath+=/path/to/wig/editors
 ```
 
-Or symlink it into `ftplugin` with a separate filetype detection file:
+From Neovim's `init.lua`:
 
-```sh
-mkdir -p ~/.config/nvim/ftdetect ~/.config/nvim/ftplugin
-ln -sf /path/to/wig/editors/wig.vim ~/.config/nvim/ftplugin/wig.vim
-echo 'autocmd BufRead,BufNewFile *.wig setfiletype wig' \
-  > ~/.config/nvim/ftdetect/wig.vim
+```lua
+vim.opt.runtimepath:append("/path/to/wig/editors")
 ```
 
-For the Wii's Vim, use `~/.vim/ftdetect` and `~/.vim/ftplugin`.
+Restart the editor, then open a `.wig` file. For the Wii's Vim, add the same
+`runtimepath` line to `.vimrc` or copy the subdirectories under `~/.vim`.
 
 > [!TIP]
-> The editor file also maps `§` to signature help and buffer-local
+> The editor files map `§` to signature help and buffer-local
 > `<Tab>`/`<S-Tab>`/`<CR>` completion keys; these only apply in `.wig` buffers.
 
 ## Cross-compiling for the Wii
@@ -200,7 +194,7 @@ The result is written to `zig-out/wii/bin/wig`.
 | `make` | Native build |
 | `make install` | Install to `$(HOME)/.local/bin/wig` |
 | `make wii` | Cross-build for `powerpc-netbsd`, CPU 750 |
-| `make test` | Check examples and run the Wig smoke test |
+| `make test` | Run unit tests and check the examples |
 | `make fmt` | Run `wzl -w`, then `zig fmt` |
 | `make clean` | Remove `zig-out` and `.zig-cache` |
 
@@ -212,12 +206,19 @@ The result is written to `zig-out/wii/bin/wig`.
 
 ```
 .
+├── .github/workflows/ci.yml
+├── .gitignore
+├── LICENSE
+├── README.md
 ├── build.zig
 ├── Makefile
 ├── docs/
 │   └── WIG.md
 ├── editors/
-│   └── wig.vim
+│   ├── autoload/wig.vim
+│   ├── ftdetect/wig.vim
+│   ├── ftplugin/wig.vim
+│   └── syntax/wig.vim
 ├── examples/
 │   ├── bounce.wig
 │   ├── tour.wig

@@ -4,7 +4,7 @@ Wig is a small, Zig-like language for writing carts for the `wex` fantasy
 console. It is deliberately limited: every value is a 32-bit integer, there are
 no user-defined types, and the wex host API is available without declarations.
 
-The reference implementation lives under `wig/src/` (the CLI entry point is
+The reference implementation lives under `src/` (the CLI entry point is
 `main.zig`). It lowers Wig to WAT
 and also encodes the WebAssembly binary directly; `--wat` writes the
 intermediate WAT when it is useful.
@@ -264,6 +264,7 @@ Expressions produce `i32` values, except calls to `void` functions.
 42
 0xFF
 "hello"
+.{ 0x01, 0xFF, }
 true
 false
 name
@@ -272,6 +273,10 @@ foo(1, 2)
 ```
 
 `true` is `1` and `false` is `0`.
+
+`.{ ... }` is a static byte literal. Each item must be a constant expression
+that evaluates to `0..255`; a trailing comma is allowed. Like a string literal,
+it is stored in linear memory and evaluates to its `i32` address.
 
 ### 6.2 Unary operators
 
@@ -372,18 +377,18 @@ wex.Z = 4          wex.X = 5
 ```
 
 A string literal can be passed wherever the host expects a pointer, including
-`wex.text` and `wex.blit`. See `wig/examples/tour.wig` for a cart that uses every
+`wex.text` and `wex.blit`. See `examples/tour.wig` for a cart that uses every
 wex function and constant.
 
 ## 9. Memory and strings
 
 A Wig module gets one 64 KiB WebAssembly memory page when it contains at least
-one string literal. Strings are placed starting at offset `0`, each followed by
-a NUL terminator, and identical strings are deduplicated. The total string data
-must fit within 64 KiB.
+one string or byte literal. Data is placed starting at offset `0`, each entry
+followed by a NUL terminator, and identical data is deduplicated. The total
+data must fit within 64 KiB.
 
 There are no arrays, pointers or memory load/store instructions in the language
-itself. A string literal is the only way to obtain a memory address.
+itself. String and byte literals are the only ways to obtain a memory address.
 
 ## 10. Complete grammar
 
@@ -438,11 +443,14 @@ unary       = ( "-" | "!" | "not" ) unary | primary ;
 
 primary     = INT
             | STRING
+            | bytes_literal
             | "true"
             | "false"
             | wex_access
             | IDENT [ "(" [ expr { "," expr } ] ")" ]
             | "(" expr ")" ;
+
+bytes_literal = "." "{" [ expr { "," expr } [ "," ] ] "}" ;
 
 wex_access  = "wex" "." IDENT [ "(" [ expr { "," expr } ] ")" ] ;
 ```
@@ -505,11 +513,11 @@ export fn test_fact() i32 {
 
 ## 12. Compiler
 
-Build the compiler with:
+Build the compiler from the repository root:
 
 ```sh
-cd wig
 zig build
+zig build test
 ```
 
 Compile a cart:
@@ -549,10 +557,10 @@ Create a starter cart:
 # writes mygame.wig
 ```
 
-Vim/Neovim syntax highlighting and completion for `wex.*` are provided by
-`wig/editors/wig.vim`. After `wex.`, `<Tab>` opens completion, `<Tab>`/`<S-Tab>`
-move through the list and `<CR>` accepts. The file also maps `§` to show the
-signature under the cursor.
+Vim/Neovim syntax highlighting and completion for `wex.*` are provided by the
+runtime files under `editors/`. After `wex.`, `<Tab>` opens completion,
+`<Tab>`/`<S-Tab>` move through the list and `<CR>` accepts. The editor files
+also map `§` to show the signature under the cursor.
 
 Cross-compile the compiler for a Wii running NetBSD:
 
