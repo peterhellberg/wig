@@ -83,7 +83,7 @@ used as-is; other names get the extension appended.
 
 ## Language
 
-```wig
+```zig
 var x: i32 = 160;
 var dx: i32 = 2;
 
