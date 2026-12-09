@@ -183,6 +183,9 @@ async function boot(): Promise<void> {
   await pty.write(`cd ${WIG_ROOT}\n`);
   await pty.write("chmod +x wig 2>/dev/null || sudo chmod +x wig\n");
   await pty.write("export PATH=.:$PATH\n");
+  await pty.write(
+    "sudo rm -f /usr/lib/kw/bin/bun /usr/lib/kw/bin/bunx /usr/lib/kw/bin/claude /usr/lib/kw/bin/fx /usr/lib/kw/bin/node /usr/lib/kw/bin/npm /usr/lib/kw/bin/npx /usr/lib/kw/bin/opencode /usr/lib/kw/bin/uv /usr/lib/kw/bin/uvx\n",
+  );
   await pty.write("clear\n");
   await pty.write("ls\n");
 
