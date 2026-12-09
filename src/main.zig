@@ -66,9 +66,11 @@ fn usage() void {
         \\       wig builtins
         \\       wig init name
         \\
-        \\Compile a Wig source file to WebAssembly. `check` parses and compiles
-        \\without writing a file; `builtins` prints the wex API; `init` creates
-        \\name.wig with a starter cart.
+        \\Compile a Wig source file to WebAssembly.
+        \\
+        \\  check     parse and compile without writing a file
+        \\  builtins  print the wex API
+        \\  init      create name.wig with a starter cart
         \\
     , .{});
 }
