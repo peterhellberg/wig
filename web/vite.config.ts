@@ -114,6 +114,18 @@ function headingId(text: string, counts: Map<string, number>): string {
   return count === 0 ? base : `${base}-${count + 1}`;
 }
 
+type OutlineItem = { level: number; id: string; text: string };
+
+function outlineHtml(items: OutlineItem[]): string {
+  const links = items
+    .map(
+      ({ level, id, text }) =>
+        `<li class="toc-level-${level}"><a href="#${id}">${text}</a></li>`,
+    )
+    .join("");
+  return `<nav class="toc" aria-label="Language outline"><h3 class="toc-title">Outline</h3><ul>${links}</ul></nav>`;
+}
+
 // Replaces <!-- language --> in index.html with the rendered docs, so the
 // playground and the language reference live on one page.
 function languageDocs(): Plugin {
@@ -123,6 +135,7 @@ function languageDocs(): Plugin {
       if (!html.includes("<!-- language -->")) return html;
 
       const counts = new Map<string, number>();
+      const outline: OutlineItem[] = [];
       const source = readFileSync(
         new URL("../docs/WIG.md", import.meta.url),
         "utf8",
@@ -135,13 +148,26 @@ function languageDocs(): Plugin {
         )
         .replace(
           /<h([1-6])>(.*?)<\/h\1>/gs,
-          (_, level, text) =>
-            `<h${level} id="${headingId(text, counts)}">${text}</h${level}>`,
+          (_, level, text) => {
+            const id = headingId(text, counts);
+            if (Number(level) >= 3) {
+              outline.push({
+                level: Number(level),
+                id,
+                text: text.replace(/<[^>]+>/g, ""),
+              });
+            }
+            return `<h${level} id="${id}">${text}</h${level}>`;
+          },
         )
         .replace(
           /<pre><code class="language-(wig|ebnf)">([\s\S]*?)<\/code><\/pre>/g,
           (_, language, code) =>
             `<pre><code class="language-${language}">${highlightCode(language, code)}</code></pre>`,
+        )
+        .replace(
+          '<h2 id="language">Language</h2>',
+          (heading) => heading + outlineHtml(outline),
         );
 
       return html.replace(
