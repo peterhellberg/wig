@@ -33,7 +33,7 @@ endef
 
 .PHONY: all build install wii test clean fmt
 .PHONY: release release-linux release-wii release-windows release-macos
-.PHONY: web web-deps web-docs
+.PHONY: web web-deps
 
 all: build
 
@@ -85,18 +85,15 @@ fmt:
 
 clean:
 	rm -rf zig-out .zig-cache $(RELEASE_DIR) $(WEB_DIR)/dist
-	rm -rf $(WEB_PUBLIC)/language.html $(WEB_PUBLIC)/tools $(WEB_PUBLIC)/distros $(WEB_PUBLIC)/examples
+	rm -rf $(WEB_PUBLIC)/tools $(WEB_PUBLIC)/distros $(WEB_PUBLIC)/examples
 
 
 web-deps:
 	cd $(WEB_DIR) && npm ci --no-audit --no-fund
 
-web-docs: web-deps
-	cd $(WEB_DIR) && node scripts/render-docs.mjs
-
 # Build the browser playground: the Linux guest image, an aarch64 Wig binary
-# to run inside it, the generated docs and the Vite bundle.
-web: web-docs
+# to run inside it and the Vite bundle.
+web: web-deps
 	@mkdir -p "$(WEB_PUBLIC)/tools" "$(WEB_PUBLIC)/distros" "$(WEB_PUBLIC)/examples"
 	$(ZIG) build -Dtarget=aarch64-linux-musl -Doptimize=ReleaseFast \
 		--prefix "$(CURDIR)/$(WEB_PUBLIC)/tools"

@@ -199,7 +199,6 @@ image, cross-builds Wig for `aarch64-linux-musl`, and writes the site to
 `web/dist/`.
 
 - `make web-deps` installs the npm dependencies
-- `make web-docs` regenerates `web/public/language.html` from `docs/WIG.md`
 - `make web` builds the complete static site
 
 The site is deployed to
@@ -236,7 +235,6 @@ The result is written to `zig-out/wii/bin/wig`.
 | `make test` | Run unit tests and check the examples |
 | `make fmt` | Run `wzl -w`, then `zig fmt` |
 | `make web` | Build the static docs and browser playground |
-| `make web-docs` | Generate the HTML documentation |
 | `make web-deps` | Install the web dependencies |
 | `make release` | Build Linux, Wii, Windows and macOS release archives |
 | `make release-linux` | Build the Linux archive |
@@ -275,7 +273,6 @@ The result is written to `zig-out/wii/bin/wig`.
 ├── web/
 │   ├── index.html
 │   ├── package.json
-│   ├── scripts/render-docs.mjs
 │   ├── src/main.ts
 │   ├── src/style.css
 │   ├── tsconfig.json
