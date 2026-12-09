@@ -57,6 +57,58 @@ term.loadAddon(fit);
 term.open(terminalElement);
 fit.fit();
 
+const helperTextarea = terminalElement.querySelector<HTMLTextAreaElement>(
+  "textarea.xterm-helper-textarea",
+);
+helperTextarea?.setAttribute("autocomplete", "off");
+
+// Some mobile IMEs (WebKit on Sailfish, for example) hand xterm the whole
+// composition buffer on every key, so the shell receives "a", "ab", "abc"
+// instead of "a", "b", "c". When xterm emits exactly the textarea's buffer,
+// forward only the part that has not been sent yet.
+// shortcut: assumes edits happen at the end of the buffer; a mid-line IME
+// edit would need the textarea's selection, upgrade if that matters.
+let compositionUntil = 0;
+let lastCompositionValue = "";
+
+const noteComposition = (): void => {
+  compositionUntil = performance.now() + 250;
+};
+
+helperTextarea?.addEventListener("compositionstart", noteComposition);
+helperTextarea?.addEventListener("compositionupdate", noteComposition);
+helperTextarea?.addEventListener("compositionend", noteComposition);
+helperTextarea?.addEventListener("input", (event) => {
+  if ((event as InputEvent).inputType === "insertCompositionText") {
+    noteComposition();
+  }
+});
+
+function reconcileComposition(data: string): string {
+  const value = helperTextarea?.value;
+  if (value === undefined) return data;
+
+  const composing = performance.now() < compositionUntil;
+  if (composing && data === value) {
+    let common = 0;
+    while (
+      common < lastCompositionValue.length &&
+      common < value.length &&
+      lastCompositionValue[common] === value[common]
+    ) {
+      common += 1;
+    }
+    const delta =
+      "\x7f".repeat(lastCompositionValue.length - common) + value.slice(common);
+    lastCompositionValue = value;
+    return delta;
+  }
+
+  if (composing) lastCompositionValue = value;
+  if (/[\r\n\x03]/.test(data)) lastCompositionValue = "";
+  return data;
+}
+
 window.addEventListener("resize", () => fit.fit());
 
 function setStatus(text: string): void {
@@ -277,7 +329,7 @@ async function boot(): Promise<void> {
     });
 
   term.onData((data) => {
-    void pty.write(data);
+    void pty.write(reconcileComposition(data));
   });
   term.onResize(({ cols, rows }) => pty.resize(cols, rows));
 
