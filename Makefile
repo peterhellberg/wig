@@ -1,4 +1,4 @@
-# Wig compiler build, install, cross-build and tests.
+# Wig compiler build, install, cross-build, test and release.
 
 ZIG ?= zig
 WZL ?= wzl
@@ -11,7 +11,24 @@ WII_TARGET ?= powerpc-netbsd.11.0
 WII_CPU ?= 750
 WII_PREFIX ?= $(CURDIR)/zig-out/wii
 
+RELEASE_DIR ?= release
+STAGING_DIR := $(RELEASE_DIR)/staging
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LINUX_ARCH ?= $(shell uname -m)
+WINDOWS_TAG ?= amd64
+MACOS_TAG ?= aarch64
+WII_TAG ?= netbsd-powerpc
+
+# Every archive carries the binary, documentation and Wig examples.
+define stage_release
+	@cp README.md LICENSE "$(1)/"
+	@mkdir -p "$(1)/docs" "$(1)/examples"
+	@cp docs/WIG.md "$(1)/docs/"
+	@cp examples/*.wig "$(1)/examples/"
+endef
+
 .PHONY: all build install wii test clean fmt
+.PHONY: release release-linux release-wii release-windows release-macos
 
 all: build
 
@@ -62,4 +79,53 @@ fmt:
 	$(ZIG) fmt build.zig src/*.zig
 
 clean:
-	rm -rf zig-out .zig-cache
+	rm -rf zig-out .zig-cache $(RELEASE_DIR)
+
+release-linux:
+	@echo "==> Linux release"
+	@mkdir -p "$(STAGING_DIR)/linux-$(LINUX_ARCH)/wig-$(VERSION)"
+	$(ZIG) build -Doptimize=ReleaseFast \
+		--prefix "$(CURDIR)/$(STAGING_DIR)/linux-$(LINUX_ARCH)/wig-$(VERSION)"
+	$(call stage_release,$(STAGING_DIR)/linux-$(LINUX_ARCH)/wig-$(VERSION))
+	@tar -czf "$(RELEASE_DIR)/wig-$(VERSION)-linux-$(LINUX_ARCH).tar.gz" \
+		-C "$(STAGING_DIR)/linux-$(LINUX_ARCH)" "wig-$(VERSION)"
+	@echo "==> $(RELEASE_DIR)/wig-$(VERSION)-linux-$(LINUX_ARCH).tar.gz"
+
+release-wii:
+	@echo "==> NetBSD/powerpc release"
+	@mkdir -p "$(STAGING_DIR)/wii/wig-$(VERSION)"
+	$(ZIG) build \
+		-Dtarget=$(WII_TARGET) \
+		-Dcpu=$(WII_CPU) \
+		-Doptimize=ReleaseFast \
+		--prefix "$(CURDIR)/$(STAGING_DIR)/wii/wig-$(VERSION)"
+	$(call stage_release,$(STAGING_DIR)/wii/wig-$(VERSION))
+	@tar -czf "$(RELEASE_DIR)/wig-$(VERSION)-$(WII_TAG).tar.gz" \
+		-C "$(STAGING_DIR)/wii" "wig-$(VERSION)"
+	@echo "==> $(RELEASE_DIR)/wig-$(VERSION)-$(WII_TAG).tar.gz"
+
+release-windows:
+	@echo "==> Windows release"
+	@mkdir -p "$(STAGING_DIR)/windows-$(WINDOWS_TAG)/wig-$(VERSION)"
+	$(ZIG) build -Dtarget=x86_64-windows-gnu -Doptimize=ReleaseFast \
+		--prefix "$(CURDIR)/$(STAGING_DIR)/windows-$(WINDOWS_TAG)/wig-$(VERSION)"
+	@find "$(STAGING_DIR)/windows-$(WINDOWS_TAG)" -name "*.pdb" -delete
+	$(call stage_release,$(STAGING_DIR)/windows-$(WINDOWS_TAG)/wig-$(VERSION))
+	@(cd "$(STAGING_DIR)/windows-$(WINDOWS_TAG)" && \
+		zip -qr "$(CURDIR)/$(RELEASE_DIR)/wig-$(VERSION)-windows-$(WINDOWS_TAG).zip" "wig-$(VERSION)")
+	@echo "==> $(RELEASE_DIR)/wig-$(VERSION)-windows-$(WINDOWS_TAG).zip"
+
+release-macos:
+	@echo "==> macOS release"
+	@mkdir -p "$(STAGING_DIR)/macos-$(MACOS_TAG)/wig-$(VERSION)"
+	$(ZIG) build -Dtarget=aarch64-macos -Doptimize=ReleaseFast \
+		--prefix "$(CURDIR)/$(STAGING_DIR)/macos-$(MACOS_TAG)/wig-$(VERSION)"
+	$(call stage_release,$(STAGING_DIR)/macos-$(MACOS_TAG)/wig-$(VERSION))
+	@tar -czf "$(RELEASE_DIR)/wig-$(VERSION)-macos-$(MACOS_TAG).tar.gz" \
+		-C "$(STAGING_DIR)/macos-$(MACOS_TAG)" "wig-$(VERSION)"
+	@echo "==> $(RELEASE_DIR)/wig-$(VERSION)-macos-$(MACOS_TAG).tar.gz"
+
+release: release-linux release-wii release-windows release-macos
+	@echo ""
+	@echo "Release archives:"
+	@ls -lh $(RELEASE_DIR)/*.tar.gz $(RELEASE_DIR)/*.zip 2>/dev/null

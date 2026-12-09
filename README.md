@@ -210,7 +210,12 @@ The result is written to `zig-out/wii/bin/wig`.
 | `make wii` | Cross-build for `powerpc-netbsd`, CPU 750 |
 | `make test` | Run unit tests and check the examples |
 | `make fmt` | Run `wzl -w`, then `zig fmt` |
-| `make clean` | Remove `zig-out` and `.zig-cache` |
+| `make release` | Build Linux, Wii, Windows and macOS release archives |
+| `make release-linux` | Build the Linux archive |
+| `make release-wii` | Build the NetBSD/powerpc archive |
+| `make release-windows` | Build the Windows archive |
+| `make release-macos` | Build the macOS archive |
+| `make clean` | Remove `zig-out`, `.zig-cache` and `release` |
 
 > [!TIP]
 > `make test` is the quickest pre-commit check: it compiles the examples and
