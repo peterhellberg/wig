@@ -88,3 +88,41 @@ pub fn appendSection(module: *std.ArrayList(u8), alloc: Allocator, id: u8, paylo
     try appendU32Leb(module, alloc, @intCast(payload.len));
     try module.appendSlice(alloc, payload);
 }
+
+test "unsigned LEB128" {
+    const alloc = std.testing.allocator;
+
+    var bytes: std.ArrayList(u8) = .empty;
+    defer bytes.deinit(alloc);
+
+    try appendU32Leb(&bytes, alloc, 624485);
+    try std.testing.expectEqualSlices(u8, &.{ 0xE5, 0x8E, 0x26 }, bytes.items);
+}
+
+test "signed LEB128" {
+    const alloc = std.testing.allocator;
+
+    var bytes: std.ArrayList(u8) = .empty;
+    defer bytes.deinit(alloc);
+
+    try appendI32Leb(&bytes, alloc, 64);
+    try std.testing.expectEqualSlices(u8, &.{ 0xC0, 0x00 }, bytes.items);
+
+    bytes.clearRetainingCapacity();
+
+    try appendI32Leb(&bytes, alloc, -64);
+    try std.testing.expectEqualSlices(u8, &.{0x40}, bytes.items);
+
+    bytes.clearRetainingCapacity();
+
+    try appendI32Leb(&bytes, alloc, -1);
+    try std.testing.expectEqualSlices(u8, &.{0x7F}, bytes.items);
+}
+
+test "label depth" {
+    const labels = [_]?[]const u8{ "outer", null, "inner" };
+
+    try std.testing.expectEqual(@as(?u32, 0), labelDepth(&labels, "inner"));
+    try std.testing.expectEqual(@as(?u32, 2), labelDepth(&labels, "outer"));
+    try std.testing.expectEqual(@as(?u32, null), labelDepth(&labels, "missing"));
+}

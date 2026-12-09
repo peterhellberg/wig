@@ -260,3 +260,109 @@ pub fn main(init: std.process.Init) void {
         },
     };
 }
+
+fn compileForTest(alloc: Allocator, src: []const u8) !Compiled {
+    var ctx = Ctx{ .alloc = alloc, .path = "test.wig" };
+    return compileSource(&ctx, src);
+}
+
+test "compiles control flow and signed division" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\export fn f(a: i32, b: i32) i32 {
+        \\    var x: i32 = a / b;
+        \\    while (x > 0) {
+        \\        if (x == 3) { break; }
+        \\        x -= 1;
+        \\    }
+        \\    return x % b;
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.div_s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.rem_s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "br $brk") != null);
+}
+
+test "and and or short circuit" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\export fn f(a: i32, b: i32) i32 {
+        \\    if (a != 0 and 10 / b > 1) { return 1; }
+        \\    if (a == 0 or 10 / b > 1) { return 2; }
+        \\    return 0;
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "if (result i32)") != null);
+}
+
+test "identical strings share one data segment" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\export fn f() void {
+        \\    wex.text("A\nB", 0, 0, 1);
+        \\    wex.text("A\nB", 0, 0, 2);
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 0)") != null);
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.wat, "(data "));
+}
+
+test "global initializers use constants and wex values" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\const N = wex.WIDTH / 2;
+        \\var x: i32 = N + 1;
+        \\export fn f() i32 { return x + wex.LEFT; }
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(global $gl_x (mut i32) (i32.const 161))") != null);
+}
+
+test "editor completions match the wex API" {
+    const alloc = std.testing.allocator;
+    const vim_src = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
+        "editors/autoload/wig.vim",
+        alloc,
+        .limited(1 << 20),
+    );
+    defer alloc.free(vim_src);
+
+    for (builtins) |b| {
+        const needle = try std.fmt.allocPrint(alloc, "'wex.{s}", .{b.name});
+        defer alloc.free(needle);
+        try std.testing.expect(std.mem.indexOf(u8, vim_src, needle) != null);
+    }
+
+    for (builtin_consts) |c| {
+        const needle = try std.fmt.allocPrint(alloc, "'wex.{s}", .{c.name});
+        defer alloc.free(needle);
+        try std.testing.expect(std.mem.indexOf(u8, vim_src, needle) != null);
+    }
+}
+
+test "byte literals share data with strings" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\export fn f() void {
+        \\    wex.blit(.{ 0x41, 0x0A, }, 0, 0, 2, 1, 0);
+        \\    wex.text("A\n", 0, 0, 1);
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.wat, "(data "));
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 0) \"A\\0a\\00\"") != null);
+}

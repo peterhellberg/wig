@@ -31,6 +31,7 @@ wii:
 		--prefix "$(WII_PREFIX)"
 
 test: build
+	$(ZIG) build test
 	@set -eu; \
 	tmp=$$(mktemp -d); \
 	trap 'rm -rf "$$tmp"' EXIT; \
