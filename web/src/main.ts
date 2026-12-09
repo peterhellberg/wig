@@ -315,7 +315,13 @@ async function boot(): Promise<void> {
   setStatus("Booting Linux…");
 
   const vm = await createKernel({
-    distro: new URL("distros/alpine.erofs", document.baseURI).href,
+    distro: {
+      kind: "http",
+      url: new URL("distros/alpine.erofs", document.baseURI).href,
+      // GitHub Pages edge nodes disagree on the image's ETag, which makes
+      // the prefetch look like the image changed under us.
+      ignoreValidator: true,
+    },
     mounts: {
       [WIG_ROOT]: work,
     },
