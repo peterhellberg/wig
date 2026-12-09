@@ -2,6 +2,106 @@ import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import { marked } from "marked";
 
+const WIG_KEYWORDS = new Set([
+  "const",
+  "var",
+  "fn",
+  "export",
+  "extern",
+  "if",
+  "else",
+  "while",
+  "return",
+  "break",
+  "continue",
+  "and",
+  "or",
+  "not",
+  "true",
+  "false",
+]);
+const WIG_TYPES = new Set(["i32", "u32", "bool", "void"]);
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function decodeHtml(text: string): string {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function span(kind: string, text: string): string {
+  return `<span class="tok-${kind}">${escapeHtml(text)}</span>`;
+}
+
+const WIG_TOKENS =
+  /(\/\/[^\n]*)|("(?:\\.|[^"\\])*")|('(?:\\.|[^'\\])*')|(\b0[xX][0-9a-fA-F_]+\b)|(\b\d[\d_]*\b)|([A-Za-z_]\w*)|([{}()\[\];:,.=+\-*/%<>!|&]+)/g;
+
+function highlightWig(code: string): string {
+  let out = "";
+  let last = 0;
+
+  for (const match of code.matchAll(WIG_TOKENS)) {
+    const [text, comment, quoted, char, hex, number, ident, punct] = match;
+    const index = match.index ?? 0;
+    out += escapeHtml(code.slice(last, index));
+
+    if (comment) out += span("comment", text);
+    else if (quoted || char) out += span("string", text);
+    else if (hex || number) out += span("number", text);
+    else if (ident) {
+      const after = code.slice(index + text.length);
+      if (WIG_KEYWORDS.has(text)) out += span("keyword", text);
+      else if (WIG_TYPES.has(text)) out += span("type", text);
+      else if (text === "wex") out += span("wex", text);
+      else if (/^\s*\(/.test(after)) out += span("function", text);
+      else out += escapeHtml(text);
+    } else if (punct) out += span("punct", text);
+
+    last = index + text.length;
+  }
+
+  return out + escapeHtml(code.slice(last));
+}
+
+const EBNF_TOKENS =
+  /(\(\*[\s\S]*?\*\))|("(?:\\.|[^"\\])*")|([=;|{}\[\]()])|([A-Za-z_]\w*)/g;
+
+function highlightEbnf(code: string): string {
+  let out = "";
+  let last = 0;
+
+  for (const match of code.matchAll(EBNF_TOKENS)) {
+    const [text, comment, terminal, operator, ident] = match;
+    const index = match.index ?? 0;
+    out += escapeHtml(code.slice(last, index));
+
+    if (comment) out += span("comment", text);
+    else if (terminal) out += span("string", text);
+    else if (operator) out += span("punct", text);
+    else if (ident) out += span(/^[A-Z]/.test(ident) ? "type" : "function", text);
+
+    last = index + text.length;
+  }
+
+  return out + escapeHtml(code.slice(last));
+}
+
+function highlightCode(language: string, code: string): string {
+  const decoded = decodeHtml(code);
+  if (language === "wig") return highlightWig(decoded);
+  if (language === "ebnf") return highlightEbnf(decoded);
+  return code;
+}
+
 function headingId(text: string, counts: Map<string, number>): string {
   const base = text
     .replace(/<[^>]+>/g, "")
@@ -37,6 +137,11 @@ function languageDocs(): Plugin {
           /<h([1-6])>(.*?)<\/h\1>/gs,
           (_, level, text) =>
             `<h${level} id="${headingId(text, counts)}">${text}</h${level}>`,
+        )
+        .replace(
+          /<pre><code class="language-(wig|ebnf)">([\s\S]*?)<\/code><\/pre>/g,
+          (_, language, code) =>
+            `<pre><code class="language-${language}">${highlightCode(language, code)}</code></pre>`,
         );
 
       return html.replace(
