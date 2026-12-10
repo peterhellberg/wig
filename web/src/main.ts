@@ -51,6 +51,15 @@ screenElement?.addEventListener("pointerdown", (event) => {
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
 });
 
+// Esc or Q hands the keyboard back to the terminal, so the cart output can be
+// left without reaching for the mouse.
+screenElement?.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" || event.key === "q" || event.key === "Q") {
+    event.preventDefault();
+    term.focus();
+  }
+});
+
 if (!terminalElement) {
   throw new Error("missing #terminal element");
 }
