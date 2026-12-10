@@ -1,2 +1,3 @@
 *.wig linguist-language=Zig
+web/node_modules/** linuguist-vendored
 web/** linuguist-documentation
