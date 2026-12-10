@@ -40,7 +40,7 @@ make install
 Create a starter cart:
 
 ```sh
-./zig-out/bin/wig init mygame
+wig init mygame
 ```
 
 This writes `mygame.wig` with a small, working wex cart.
@@ -48,23 +48,23 @@ This writes `mygame.wig` with a small, working wex cart.
 Compile it:
 
 ```sh
-./zig-out/bin/wig mygame.wig -o mygame.wasm
+wig mygame.wig -o mygame.wasm
 ```
 
 > [!TIP]
-> The output flag is optional: `./zig-out/bin/wig mygame.wig` writes
+> The output flag is optional: `wig mygame.wig` writes
 > `mygame.wasm` next to the source.
 
 Check it without writing output:
 
 ```sh
-./zig-out/bin/wig check mygame.wig
+wig check mygame.wig
 ```
 
 List the built-in wex API:
 
 ```sh
-./zig-out/bin/wig builtins
+wig builtins
 ```
 
 ## CLI
@@ -154,7 +154,7 @@ See [`docs/WIG.md`](docs/WIG.md) for the full language specification.
 Compile the examples:
 
 ```sh
-./zig-out/bin/wig examples/bounce.wig -o examples/bounce.wasm
+wig examples/bounce.wig -o examples/bounce.wasm
 ```
 
 ## Editor support

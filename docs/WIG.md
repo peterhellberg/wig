@@ -521,37 +521,37 @@ zig build test
 Compile a cart:
 
 ```sh
-./zig-out/bin/wig examples/bounce.wig -o examples/bounce.wasm
+wig examples/bounce.wig -o examples/bounce.wasm
 ```
 
 Write the intermediate WAT as well:
 
 ```sh
-./zig-out/bin/wig examples/bounce.wig -o examples/bounce.wasm --wat examples/bounce.wat
+wig examples/bounce.wig -o examples/bounce.wasm --wat examples/bounce.wat
 ```
 
 Print WAT to standard error:
 
 ```sh
-./zig-out/bin/wig examples/bounce.wig -o /tmp/bounce.wasm --print-wat
+wig examples/bounce.wig -o /tmp/bounce.wasm --print-wat
 ```
 
 Check a source file without writing any output:
 
 ```sh
-./zig-out/bin/wig check examples/bounce.wig
+wig check examples/bounce.wig
 ```
 
 Print the built-in wex API:
 
 ```sh
-./zig-out/bin/wig builtins
+wig builtins
 ```
 
 Create a starter cart:
 
 ```sh
-./zig-out/bin/wig init mygame
+wig init mygame
 # writes mygame.wig
 ```
 
