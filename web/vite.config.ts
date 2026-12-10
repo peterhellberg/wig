@@ -58,10 +58,12 @@ function highlightWig(code: string): string {
     else if (quoted || char) out += span("string", text);
     else if (hex || number) out += span("number", text);
     else if (ident) {
+      const before = code.slice(0, index);
       const after = code.slice(index + text.length);
       if (WIG_KEYWORDS.has(text)) out += span("keyword", text);
       else if (WIG_TYPES.has(text)) out += span("type", text);
       else if (text === "wex") out += span("wex", text);
+      else if (/\.[ \t]*$/.test(before)) out += span("scoped", text);
       else if (/^\s*\(/.test(after)) out += span("function", text);
       else out += escapeHtml(text);
     } else if (punct) out += span("punct", text);
