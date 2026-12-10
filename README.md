@@ -165,8 +165,8 @@ wig examples/bounce.wig -o examples/bounce.wasm
 ## Editor support
 
 [`editors/`](editors/) is a Vim/Neovim runtime directory providing filetype
-detection, syntax highlighting, `wex.*` completion, signature help and
-buffer-local insert mappings.
+detection, syntax highlighting, `wex.*` completion, signature help,
+buffer-local insert mappings and `zig fmt` formatting when Zig is installed.
 
 Add it to `runtimepath`. From Vim:
 
