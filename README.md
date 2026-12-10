@@ -7,8 +7,8 @@ minimal: i32 values, functions, globals, locals, control flow and the built-in
 wex host API. There are no structs, arrays, pointers or user-defined types.
 
 > [!NOTE]
-> Wig emits WebAssembly itself. `wat2wasm` is not required; WAT output is
-> available with `--wat` for inspection or debugging.
+> Wig emits WebAssembly itself. `wat2wasm` is not required; 
+>   WAT output is available with `--wat` for inspection or debugging.
 
 ## Requirements
 
@@ -128,8 +128,8 @@ Supported features include:
 - the `wex` namespace for the host API
 
 > [!NOTE]
-> Wig has no structs, arrays, pointers or user-defined types. Every value is an
-> i32, or `void` for a function result.
+> Wig has no structs, arrays, pointers or user-defined types. 
+> Every value is an `i32`, or `void` for a function result.
 
 ### wex API
 
