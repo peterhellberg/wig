@@ -14,12 +14,15 @@ pub fn build(b: *std.Build) void {
         .name = "wig",
         .root_module = mod,
     });
+
     b.installArtifact(exe);
 
     const run_cmd = b.addRunArtifact(exe);
+
     run_cmd.step.dependOn(b.getInstallStep());
 
     const run_step = b.step("run", "Run the Wig compiler");
+
     run_step.dependOn(&run_cmd.step);
 
     const tests = b.addTest(.{
@@ -27,5 +30,6 @@ pub fn build(b: *std.Build) void {
     });
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run unit tests");
+
     test_step.dependOn(&run_tests.step);
 }
