@@ -379,7 +379,7 @@ async function boot(): Promise<void> {
   await pty.write("chmod +x wig 2>/dev/null || sudo chmod +x wig\n");
   await pty.write("export PATH=.:$PATH\n");
   await pty.write(
-    "export LS_COLORS='di=01;34:ln=01;36:ex=01;32:*.md=01;33:*.wasm=01;35:*.wig=01;32'\n",
+    "export LS_COLORS='di=01;34:ln=01;36:ex=01;32'\n",
   );
   await pty.write("alias ls='ls --color=auto'\n");
   // `run` is a host command; wrap it so a .wig source is compiled first.
