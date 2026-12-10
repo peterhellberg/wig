@@ -382,9 +382,13 @@ async function boot(): Promise<void> {
     "export LS_COLORS='di=01;34:ln=01;36:ex=01;32'\n",
   );
   await pty.write("alias ls='ls --color=auto'\n");
-  // `run` is a host command; wrap it so a .wig source is compiled first.
+  // `run` and `call` are host commands; wrap them so a .wig source is
+  // compiled first.
   await pty.write(
     'run() { case "$1" in *.wig) wig "$1" -o "${1%.wig}.wasm" && command run "${1%.wig}.wasm" ;; *) command run "$@" ;; esac; }\n',
+  );
+  await pty.write(
+    'call() { case "$1" in *.wig) local w="${1%.wig}.wasm"; wig "$1" -o "$w" && shift && command call "$w" "$@" ;; *) command call "$@" ;; esac; }\n',
   );
   await pty.write(
     "sudo rm -f /usr/lib/kw/bin/bun /usr/lib/kw/bin/bunx /usr/lib/kw/bin/claude /usr/lib/kw/bin/fx /usr/lib/kw/bin/node /usr/lib/kw/bin/npm /usr/lib/kw/bin/npx /usr/lib/kw/bin/opencode /usr/lib/kw/bin/uv /usr/lib/kw/bin/uvx\n",
