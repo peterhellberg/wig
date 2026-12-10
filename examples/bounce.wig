@@ -14,7 +14,8 @@ var dx: i32 = 2;
 var dy: i32 = 1;
 var palette: i32 = 0;
 
-// Colors from the Apollo palette (lospec.com/palette-list/apollo).
+// Colors from the Apollo palette 
+//  - https://lospec.com/palette-list/apollo
 fn set_palette(n: i32) void {
     if (n == 0) {
         wex.pal(0, 0x10141F);
@@ -47,19 +48,23 @@ export fn update() void {
     x += dx;
     y += dy;
 
-    // The ball has radius 8 with its ring, so keep all of it on screen.
+    // The ball has radius 8 with its ring, 
+    //   so keep all of it on screen.
     if (x < 8) {
         x = 8;
         dx = 0 - dx;
     }
+
     if (x > wex.WIDTH - 8) {
         x = wex.WIDTH - 8;
         dx = 0 - dx;
     }
+    
     if (y < 8) {
         y = 8;
         dy = 0 - dy;
     }
+    
     if (y > wex.HEIGHT - 8) {
         y = wex.HEIGHT - 8;
         dy = 0 - dy;
@@ -76,6 +81,7 @@ export fn update() void {
         }
         set_palette(palette);
     }
+
     if (wex.btnp(wex.X) != 0) {
         dx = 0 - dx;
         dy = 0 - dy;

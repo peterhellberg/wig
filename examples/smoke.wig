@@ -1,5 +1,7 @@
-// A pure-Wig smoke test, with no wex imports. The exports are ordinary
-// functions, callable by name from a host with arguments.
+// A pure-Wig smoke test, with no wex imports. 
+// 
+//  The exports are ordinary functions, callable 
+//  by name from a host with arguments.
 //
 //   # in the playground:
 //     wig smoke.wig
@@ -33,7 +35,8 @@ export fn sum(n: i32) i32 {
     return s;
 }
 
-// Sums 1..n, but skips 5 and stops after 8: exercises continue and break.
+// Sums 1..n, but skips 5 and stops after 8: 
+//   exercises continue and break.
 export fn sum_control_flow(n: i32) i32 {
     var s: i32 = 0;
     var i: i32 = 0;
@@ -50,8 +53,8 @@ export fn sum_control_flow(n: i32) i32 {
     return s;
 }
 
-// Returns 1 when n is between lo and hi (inclusive), else 0: exercises
-// comparisons and `and`.
+// Returns 1 when n is between lo and hi (inclusive), else 0: 
+//   exercises comparisons and `and`.
 export fn between(n: i32, lo: i32, hi: i32) i32 {
     if (n >= lo and n <= hi) {
         return 1;

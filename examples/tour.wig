@@ -1,4 +1,5 @@
-// Wex builtin tour: uses every wex.* function and constant.
+// Wex builtin tour: 
+//  uses every wex.* function and constant.
 //
 //   # in the playground:
 //     wig tour.wig
@@ -70,7 +71,11 @@ export fn update() void {
     // A few stars, drawn one pixel at a time.
     var i: i32 = 0;
     while (i < 12) {
-        wex.pset((i * 31 + 5) % wex.WIDTH, 18 + (i * 17) % (wex.HEIGHT - 26), 1);
+        var sx = (i * 31 + 5) % wex.WIDTH;
+        var sy = 18 + (i * 17) % (wex.HEIGHT - 26)
+
+        wex.pset(sx, sy, 1);
+
         i += 1;
     }
 
