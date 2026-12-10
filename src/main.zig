@@ -18,7 +18,7 @@ const builtin_consts = wex_api.builtin_consts;
 // Driver
 // ---------------------------------------------------------------------------
 
-const Command = enum { compile, check, builtins, init };
+const Command = enum { compile, check, run, builtins, init };
 
 const Options = struct {
     command: Command = .compile,
@@ -63,12 +63,14 @@ fn usage() void {
     std.debug.print(
         \\usage: wig input.wig [-o output.wasm] [--wat output.wat] [--print-wat]
         \\       wig check input.wig
+        \\       wig run input.wig
         \\       wig builtins
         \\       wig init name
         \\
         \\Compile a Wig source file to WebAssembly.
         \\
         \\  check     parse and compile without writing a file
+        \\  run       compile and run the cart
         \\  builtins  print the wex API
         \\  init      create name.wig with a starter cart
         \\
@@ -102,6 +104,14 @@ fn parseArgs(ctx: *Ctx, args: []const [:0]const u8) !Options {
         if (args.len > 3) return ctx.fail(null, "check takes one input file", .{});
 
         return .{ .command = .check, .input = args[2] };
+    }
+
+    if (std.mem.eql(u8, args[1], "run")) {
+        if (args.len < 3) return ctx.fail(null, "run expects an input file", .{});
+
+        if (args.len > 3) return ctx.fail(null, "run takes one input file", .{});
+
+        return .{ .command = .run, .input = args[2] };
     }
 
     if (std.mem.eql(u8, args[1], "-h") or std.mem.eql(u8, args[1], "--help")) {
@@ -187,6 +197,51 @@ fn printBuiltins(alloc: Allocator, io: std.Io) !void {
     try std.Io.File.stdout().writeStreamingAll(io, out.items);
 }
 
+fn runWasm(io: std.Io, environ_map: *const std.process.Environ.Map, wasm: []const u8) !void {
+    const fallbacks = [_][]const u8{ "wex", "nex", "vex" };
+
+    var child: std.process.Child = undefined;
+
+    if (environ_map.get("WIG_RUN")) |exe| {
+        child = std.process.spawn(io, .{
+            .exe = .detect,
+            .argv = &.{ exe, wasm },
+        }) catch |err| {
+            std.debug.print("wig: WIG_RUN={s}: {s}\n", .{ exe, @errorName(err) });
+
+            return error.RunnerNotFound;
+        };
+    } else {
+        var found = false;
+
+        for (fallbacks) |exe| {
+            child = std.process.spawn(io, .{
+                .exe = .search,
+                .argv = &.{ exe, wasm },
+            }) catch |err| switch (err) {
+                error.FileNotFound => continue,
+                else => return err,
+            };
+            found = true;
+
+            break;
+        }
+
+        if (!found) {
+            std.debug.print("wig: no wex, nex or vex in PATH (set WIG_RUN)\n", .{});
+
+            return error.RunnerNotFound;
+        }
+    }
+
+    const term = try child.wait(io);
+
+    switch (term) {
+        .exited => |code| if (code != 0) std.process.exit(code),
+        else => return error.RunnerFailed,
+    }
+}
+
 fn run(init: std.process.Init) !void {
     const alloc = init.arena.allocator();
     const io = init.io;
@@ -249,6 +304,8 @@ fn run(init: std.process.Init) !void {
     if (opts.print_wat) std.debug.print("{s}", .{compiled.wat});
 
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = output, .data = compiled.wasm });
+
+    if (opts.command == .run) try runWasm(io, init.environ_map, output);
 }
 
 pub fn main(init: std.process.Init) void {
@@ -256,6 +313,7 @@ pub fn main(init: std.process.Init) void {
         error.Usage => std.process.exit(0),
         error.Compile => std.process.exit(1),
         error.InitFailed => std.process.exit(1),
+        error.RunnerNotFound => std.process.exit(1),
         else => {
             std.debug.print("wig: {s}\n", .{@errorName(err)});
             std.process.exit(1);

@@ -559,6 +559,15 @@ Check a source file without writing any output:
 wig check examples/bounce.wig
 ```
 
+Compile and run a cart:
+
+```sh
+wig run examples/bounce.wig
+```
+
+`wig run` uses the runner in `WIG_RUN`, or the first of `wex`, `nex` and `vex`
+found in `PATH`.
+
 Print the built-in wex API:
 
 ```sh

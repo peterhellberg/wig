@@ -76,11 +76,15 @@ wig builtins
 | `wig game.wig -o game.wasm --wat game.wat` | Also write WAT |
 | `wig game.wig -o game.wasm --print-wat` | Print WAT to stderr |
 | `wig check game.wig` | Parse and compile without writing output |
+| `wig run game.wig` | Compile and run the cart |
 | `wig builtins` | Print wex functions and constants |
 | `wig init mygame` | Create `mygame.wig` from the starter cart |
 
 `wig init` refuses to overwrite an existing file. A name ending in `.wig` is
 used as-is; other names get the extension appended.
+
+`wig run` executes the runner named by `WIG_RUN`, or the first of `wex`, `nex`
+and `vex` found in `PATH`.
 
 ## Language
 

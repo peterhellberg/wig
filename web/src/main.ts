@@ -390,6 +390,10 @@ async function boot(): Promise<void> {
   await pty.write(
     'call() { case "$1" in *.wig) local w="${1%.wig}.wasm"; wig "$1" -o "$w" && shift && command call "$w" "$@" ;; *) command call "$@" ;; esac; }\n',
   );
+  // The host runs carts here, so `wig run` is just `run`.
+  await pty.write(
+    'wig() { case "$1" in run) shift; run "$@" ;; *) command wig "$@" ;; esac; }\n',
+  );
   await pty.write(
     "sudo rm -f /usr/lib/kw/bin/bun /usr/lib/kw/bin/bunx /usr/lib/kw/bin/claude /usr/lib/kw/bin/fx /usr/lib/kw/bin/node /usr/lib/kw/bin/npm /usr/lib/kw/bin/npx /usr/lib/kw/bin/opencode /usr/lib/kw/bin/uv /usr/lib/kw/bin/uvx\n",
   );
