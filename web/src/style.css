@@ -458,7 +458,7 @@ h1 {
 }
 
 .language .tok-comment {
-  color: #626566;
+  color: #605958;
   font-style: italic;
 }
 
@@ -471,7 +471,7 @@ h1 {
 }
 
 .language .tok-string {
-  color: #97A950;
+  color: #99ad6a;
 }
 
 .language .tok-number {
@@ -487,7 +487,7 @@ h1 {
 }
 
 .language .tok-function {
-  color: #FEFEFE;
+  color: #DDDDC5;
 }
 
 .language .tok-punct {
