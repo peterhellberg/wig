@@ -511,11 +511,28 @@ export fn fact(n: i32) i32 {
 
 ## 12. Compiler
 
-Build the compiler from the repository root:
+Build the compiler from the repository root. The `Makefile` wraps the common
+tasks:
+
+```sh
+make          # native build
+make install  # install to $(HOME)/.local/bin/wig
+make wii      # cross-build to zig-out/wii/bin/wig
+make test     # check examples and run the Wig smoke test
+make clean
+```
+
+Or call Zig directly:
 
 ```sh
 zig build
 zig build test
+```
+
+Cross-compile the compiler for a Wii running NetBSD:
+
+```sh
+zig build -Dtarget=powerpc-netbsd.11.0 -Dcpu=750 -Doptimize=ReleaseFast
 ```
 
 Compile a cart:
@@ -559,22 +576,6 @@ Vim/Neovim syntax highlighting and completion for `wex.*` are provided by the
 runtime files under `editors/`. After `wex.`, `<Tab>` opens completion,
 `<Tab>`/`<S-Tab>` move through the list and `<CR>` accepts. The editor files
 also map `§` to show the signature under the cursor.
-
-Cross-compile the compiler for a Wii running NetBSD:
-
-```sh
-zig build -Dtarget=powerpc-netbsd.11.0 -Dcpu=750 -Doptimize=ReleaseFast
-```
-
-The `Makefile` provides the same tasks:
-
-```sh
-make          # native build
-make install  # install to $(HOME)/.local/bin/wig
-make wii      # cross-build to zig-out/wii/bin/wig
-make test     # check examples and run the Wig smoke test
-make clean
-```
 
 ## 13. Limits
 
