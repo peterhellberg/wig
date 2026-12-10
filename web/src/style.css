@@ -463,11 +463,11 @@ h1 {
 }
 
 .language .tok-keyword {
-  color: #44677F;
+  color: #8197be;
 }
 
 .language .tok-type {
-  color: #FFB371;
+  color: #ffb964;
 }
 
 .language .tok-string {
@@ -475,11 +475,11 @@ h1 {
 }
 
 .language .tok-number {
-  color: #D35737;
+  color: #cf6a4c;
 }
 
 .language .tok-wex {
-  color: #C5B5EC;
+  color: #c6b6ee;
 }
 
 .language .tok-scoped {
