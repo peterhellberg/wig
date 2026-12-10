@@ -8,6 +8,23 @@ import "./style.css";
 
 const WIG_ROOT = "/home/user/wig";
 
+// vi's `:!` runs a non-interactive shell, which does not see the interactive
+// shell functions set up at boot. These scripts shadow the host commands
+// instead ('.' is first on PATH) so `:!run %` also compiles .wig sources.
+const runScript = `#!/bin/sh
+case "$1" in
+*.wig) f="\${1%.wig}.wasm"; ${WIG_ROOT}/wig "$1" -o "$f" && exec /run/kw/bin/run "$f" ;;
+*) exec /run/kw/bin/run "$@" ;;
+esac
+`;
+
+const callScript = `#!/bin/sh
+case "$1" in
+*.wig) f="\${1%.wig}.wasm"; ${WIG_ROOT}/wig "$1" -o "$f" && shift && exec /run/kw/bin/call "$f" "$@" ;;
+*) exec /run/kw/bin/call "$@" ;;
+esac
+`;
+
 const terminalElement = document.getElementById("terminal");
 const statusElement = document.getElementById("status");
 const cartStatusElement = document.getElementById("cart-status");
@@ -306,6 +323,8 @@ async function boot(): Promise<void> {
   ]);
   const work = new MemoryFs({
     wig,
+    run: runScript,
+    call: callScript,
     "bounce.wig": bounce,
     "tour.wig": tour,
     "smoke.wig": smoke,
@@ -376,20 +395,12 @@ async function boot(): Promise<void> {
   term.onResize(({ cols, rows }) => pty.resize(cols, rows));
 
   await pty.write(`cd ${WIG_ROOT}\n`);
-  await pty.write("chmod +x wig 2>/dev/null || sudo chmod +x wig\n");
+  await pty.write("chmod +x wig run call 2>/dev/null || sudo chmod +x wig run call\n");
   await pty.write("export PATH=.:$PATH\n");
   await pty.write(
     "export LS_COLORS='di=01;34:ln=01;36:ex=01;32'\n",
   );
   await pty.write("alias ls='ls --color=auto'\n");
-  // `run` and `call` are host commands; wrap them so a .wig source is
-  // compiled first.
-  await pty.write(
-    'run() { case "$1" in *.wig) wig "$1" -o "${1%.wig}.wasm" && command run "${1%.wig}.wasm" ;; *) command run "$@" ;; esac; }\n',
-  );
-  await pty.write(
-    'call() { case "$1" in *.wig) local w="${1%.wig}.wasm"; wig "$1" -o "$w" && shift && command call "$w" "$@" ;; *) command call "$@" ;; esac; }\n',
-  );
   // The host runs carts here, so `wig run` is just `run`.
   await pty.write(
     'wig() { case "$1" in run) shift; run "$@" ;; *) command wig "$@" ;; esac; }\n',
