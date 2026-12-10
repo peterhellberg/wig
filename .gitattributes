@@ -1,3 +1,4 @@
 *.wig linguist-language=Zig
-web/node_modules/** linuguist-vendored
 web/** linuguist-documentation
+web/src/vex.js linuguist-vendored
+web/node_modules/** linuguist-vendored
