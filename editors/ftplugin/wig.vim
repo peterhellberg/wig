@@ -1,7 +1,7 @@
-if exists('b:did_wig_ftplugin')
+if exists('b:did_ftplugin')
   finish
 endif
-let b:did_wig_ftplugin = 1
+let b:did_ftplugin = 1
 
 setlocal omnifunc=wig#Complete completefunc=wig#Complete
 setlocal makeprg=wig\ run\ %
