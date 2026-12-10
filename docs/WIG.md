@@ -566,7 +566,11 @@ wig run examples/bounce.wig
 ```
 
 `wig run` uses the runner in `WIG_RUN`, or the first of `wex`, `nex` and `vex`
-found in `PATH`.
+found in `PATH`. A `.wasm` input is already compiled, so it is run as-is:
+
+```sh
+wig run examples/bounce.wasm
+```
 
 Print the built-in wex API:
 

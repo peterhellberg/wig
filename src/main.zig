@@ -281,10 +281,23 @@ fn run(init: std.process.Init) !void {
 
     if (opts.input.len != 0) ctx.path = opts.input;
 
-    const src = std.Io.Dir.cwd().readFileAlloc(io, opts.input, alloc, .limited(8 * 1024 * 1024)) catch |err| {
-        std.debug.print("wig: {s}: {s}\n", .{ opts.input, @errorName(err) });
+    // A .wasm input is already compiled: run it instead of parsing it.
+    if (std.mem.endsWith(u8, opts.input, ".wasm")) {
+        if (opts.command == .check) return ctx.fail(null, "{s} is already compiled", .{opts.input});
 
-        return err;
+        return runWasm(io, init.environ_map, opts.input);
+    }
+
+    const src = std.Io.Dir.cwd().readFileAlloc(io, opts.input, alloc, .limited(8 * 1024 * 1024)) catch |err| {
+        std.debug.print("wig: {s}: {s}\n", .{
+            opts.input,
+            switch (err) {
+                error.FileNotFound => "no such file",
+                else => @errorName(err),
+            },
+        });
+
+        return error.InputFailed;
     };
 
     const compiled = try compileSource(&ctx, src);
@@ -313,6 +326,7 @@ pub fn main(init: std.process.Init) void {
         error.Usage => std.process.exit(0),
         error.Compile => std.process.exit(1),
         error.InitFailed => std.process.exit(1),
+        error.InputFailed => std.process.exit(1),
         error.RunnerNotFound => std.process.exit(1),
         else => {
             std.debug.print("wig: {s}\n", .{@errorName(err)});
