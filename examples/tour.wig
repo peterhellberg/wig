@@ -72,7 +72,7 @@ export fn update() void {
     var i: i32 = 0;
     while (i < 12) {
         var sx = (i * 31 + 5) % wex.WIDTH;
-        var sy = 18 + (i * 17) % (wex.HEIGHT - 26)
+        var sy = 18 + (i * 17) % (wex.HEIGHT - 26);
 
         wex.pset(sx, sy, 1);
 
