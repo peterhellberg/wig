@@ -322,7 +322,9 @@ async function callExport(
       instance =
         result instanceof WebAssembly.Instance ? result : result.instance;
     } catch (error) {
-      throw new Error(`${String(error)} (wex carts need run instead)`);
+      throw new Error(`${String(error)} (wex carts need run instead)`, {
+        cause: error,
+      });
     }
 
     if (!fn) {
