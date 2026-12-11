@@ -9,8 +9,17 @@ const STORE = "entries";
 const SAVE_DELAY_MS = 300;
 
 // Always come from the current build: the compiler is several MB and changes
-// between deployments, and the run/call scripts are part of the playground.
-const RESERVED = ["/wig", "/run", "/call"];
+// between deployments, and the scripts, examples and docs are part of the
+// playground.
+const RESERVED = [
+  "/wig",
+  "/run",
+  "/call",
+  "/WIG.md",
+  "/bounce.wig",
+  "/smoke.wig",
+  "/tour.wig",
+];
 
 type Saved =
   | { kind: "file"; data: Uint8Array; mode: number }
