@@ -279,6 +279,29 @@ async function writeError(
   return 1;
 }
 
+async function downloadFile(
+  ctx: HostCommandContext,
+  work: MemoryFs,
+): Promise<string> {
+  const name = ctx.args[0];
+  if (!name) throw new Error("usage: download <file>");
+
+  const { fsPath, target } = resolveWorkPath(ctx, name, work);
+  const data = new Uint8Array(work.readFile(fsPath));
+  const url = URL.createObjectURL(
+    new Blob([data], { type: "application/octet-stream" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fsPath.split("/").pop() || "download";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+
+  return `Downloading ${target}\n`;
+}
+
 async function callExport(
   ctx: HostCommandContext,
   work: MemoryFs,
@@ -382,6 +405,7 @@ async function boot(): Promise<void> {
     commands: {
       run: (ctx) => runCart(ctx, work),
       call: (ctx) => callExport(ctx, work),
+      download: (ctx) => downloadFile(ctx, work),
     },
   });
 

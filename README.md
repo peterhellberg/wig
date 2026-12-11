@@ -206,7 +206,8 @@ image, cross-builds Wig for `aarch64-linux-musl`, and writes the site to
 Files you create under `/home/user/wig` are saved in the browser's
 IndexedDB, so they survive a reload. The bundled compiler, examples and docs
 always come from the current deployment. The playground's **Reset saved files**
-button clears the saved files.
+button clears the saved files. In the guest, `download <file>` saves a file
+under `/home/user/wig` to the browser's downloads.
 
 - `make web-deps` installs the npm dependencies
 - `make web` builds the complete static site
