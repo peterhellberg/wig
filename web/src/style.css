@@ -359,6 +359,14 @@ h1 {
   margin: 0;
 }
 
+.info-section {
+  width: min(1070px, calc(100% - 32px));
+  margin: 0 auto 18px;
+  padding: clamp(18px, 3vw, 32px);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
 .language {
   width: min(1070px, calc(100% - 32px));
   margin: 0 auto 18px;
