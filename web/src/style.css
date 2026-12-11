@@ -352,9 +352,9 @@ h1 {
 
 .info {
   padding: 14px 18px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface-2);
+  border-left: 4px solid var(--green);
+  border-radius: 10px;
+  background: var(--tint-green);
   color: var(--muted);
   font-family: var(--font-sans);
   font-size: 17px;
@@ -368,9 +368,6 @@ h1 {
 .info-section {
   width: min(1070px, calc(100% - 32px));
   margin: 0 auto 18px;
-  padding: clamp(18px, 3vw, 32px);
-  border-radius: 16px;
-  background: var(--surface);
 }
 
 .language {
