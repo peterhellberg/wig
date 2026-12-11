@@ -203,6 +203,9 @@ The first build installs the npm dependencies, downloads the Alpine guest
 image, cross-builds Wig for `aarch64-linux-musl`, and writes the site to
 `web/dist/`.
 
+Files under `/home/user/wig` are saved in the browser's IndexedDB, so they
+survive a reload. The playground's **Reset saved files** button clears them.
+
 - `make web-deps` installs the npm dependencies
 - `make web` builds the complete static site
 

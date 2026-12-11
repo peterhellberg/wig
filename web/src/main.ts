@@ -2,6 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { MemoryFs, createKernel, type HostCommandContext } from "unkernel/web";
 
+import { resetFiles, restoreFiles, watchFiles } from "./storage";
 import { startBytes } from "./vex";
 import "@xterm/xterm/css/xterm.css";
 import "./style.css";
@@ -30,6 +31,8 @@ const statusElement = document.getElementById("status");
 const cartStatusElement = document.getElementById("cart-status");
 const screenElement = document.getElementById("screen");
 const fullscreenButton = document.getElementById("screen-fullscreen");
+const resetButton = document.getElementById("reset-files");
+let stopSaving: (() => Promise<void>) | undefined;
 
 if (document.fullscreenEnabled) {
   fullscreenButton?.addEventListener("click", () => {
@@ -159,6 +162,21 @@ function setStatus(text: string): void {
 function setCartStatus(text: string): void {
   if (cartStatusElement) cartStatusElement.textContent = text;
 }
+
+resetButton?.addEventListener("click", () => {
+  if (!window.confirm("Delete the files saved in this browser?")) return;
+
+  void (async () => {
+    try {
+      await stopSaving?.();
+      stopSaving = undefined;
+      await resetFiles();
+      window.location.reload();
+    } catch (error) {
+      setStatus(`Could not reset saved files: ${String(error)}`);
+    }
+  })();
+});
 
 function hasJspi(): boolean {
   const wasm = WebAssembly as typeof WebAssembly & {
@@ -339,6 +357,14 @@ async function boot(): Promise<void> {
     "smoke.wig": smoke,
     "WIG.md": language,
   });
+
+  setStatus("Restoring your files…");
+  try {
+    await restoreFiles(work);
+  } catch (error) {
+    console.warn("wig playground: saved files are unavailable:", error);
+  }
+  stopSaving = watchFiles(work);
 
   setStatus("Booting Linux…");
 
