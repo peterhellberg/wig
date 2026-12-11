@@ -66,7 +66,22 @@
         <div class="panel terminal-panel">
           <div class="panel-head">
             <span>terminal</span>
-            <span class="panel-detail">Linux / aarch64</span>
+            <span class="panel-actions">
+              <span class="panel-detail">Linux / aarch64</span>
+              <button
+                id="reset-files"
+                class="icon-button"
+                type="button"
+                aria-label="Delete saved files"
+                title="Delete saved files"
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d="M2.5 4h11M6 4V2.5h4V4M4 4l.75 9.5h6.5L12 4M6.5 6.5v4.5M9.5 6.5v4.5"
+                  />
+                </svg>
+              </button>
+            </span>
           </div>
           <div id="terminal" aria-label="Wig terminal"></div>
         </div>
@@ -106,9 +121,6 @@
               <li><code>download play.wasm</code> - save a file to your computer</li>
               <li><code>vi play.wig</code> - edit the code</li>
             </ul>
-            <button id="reset-files" class="text-button" type="button">
-              Reset saved files
-            </button>
           </section>
 
           <section class="info">
