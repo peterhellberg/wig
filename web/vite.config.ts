@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 import { marked } from "marked";
 
@@ -200,9 +201,24 @@ function languageDocs(): Plugin {
   };
 }
 
+// unkernel's loader gunzips the kernel when it sees gzip magic, and static
+// hosts such as GitHub Pages serve .wasm uncompressed, so ship it gzipped.
+function gzipKernel(): Plugin {
+  return {
+    name: "gzip-kernel",
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== "asset") continue;
+        if (!/^assets\/unkernel-.*\.wasm$/.test(file.fileName)) continue;
+        file.source = gzipSync(file.source, { level: 9 });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: "/wig/",
-  plugins: [xtermCss(), languageDocs()],
+  plugins: [xtermCss(), languageDocs(), gzipKernel()],
   build: {
     outDir: "dist",
     emptyOutDir: true,

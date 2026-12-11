@@ -100,7 +100,7 @@ web-deps:
 # to run inside it and the Vite bundle.
 web: web-deps
 	@mkdir -p "$(WEB_PUBLIC)/tools" "$(WEB_PUBLIC)/distros" "$(WEB_PUBLIC)/examples" "$(WEB_PUBLIC)/docs"
-	$(ZIG) build -Dtarget=aarch64-linux-musl -Doptimize=ReleaseFast \
+	$(ZIG) build -Dtarget=aarch64-linux-musl -Doptimize=ReleaseFast -Dstrip=true \
 		--prefix "$(CURDIR)/$(WEB_PUBLIC)/tools"
 	@test -f "$(WEB_PUBLIC)/distros/alpine.erofs" || { \
 		if command -v curl >/dev/null 2>&1; then \
