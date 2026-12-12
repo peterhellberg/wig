@@ -146,11 +146,11 @@ are not supported yet.
 A struct is a named group of `i32` fields:
 
 ```wig
-struct Ember {
-    x: i32;
-    y: i32;
-    life: i32;
-}
+const Ember = struct {
+    x: i32,
+    y: i32,
+    life: i32,
+};
 
 var embers: [5]Ember;
 var solo: Ember;
@@ -165,8 +165,20 @@ embers[0].life += 1;
 solo.y = embers[0].x;
 ```
 
+A struct global can be initialized with a named-field literal. Every field must
+be listed exactly once, and the values are constant expressions:
+
+```wig
+var solo: Ember = .{ .x = 1, .y = 2, .life = 3, };
+var embers: [2]Ember = .{
+    .{ .x = 10, .y = 20, .life = 30, },
+    .{ .x = 40, .y = 50, .life = 60, },
+};
+```
+
 Structs are storage only for now: they cannot be locals, parameters or return
-values, they have no initializer syntax, and every field is `i32`.
+values, every field is `i32`, and struct initializers are only valid in global
+declarations.
 
 ### 4.4 Functions
 
@@ -461,7 +473,8 @@ program     = { item } EOF ;
 item        = const_decl | struct_decl | global_var | function ;
 
 const_decl  = "const" IDENT [ ":" type ] "=" expr ";" ;
-struct_decl = "struct" IDENT "{" { IDENT ":" type ";" } "}" ;
+struct_decl = "const" IDENT "=" "struct" "{" [ field { "," field } [ "," ] ] "}" ";" ;
+field       = IDENT ":" type ;
 global_var  = "var" IDENT [ ":" global_type ] [ "=" expr ] ";" ;
 global_type = value_type | "[" expr "]" value_type ;
 value_type  = type | IDENT ;
@@ -508,6 +521,7 @@ unary       = ( "-" | "!" | "not" ) unary | primary ;
 primary     = INT
             | STRING
             | bytes_literal
+            | struct_literal
             | "true"
             | "false"
             | wex_access
@@ -516,11 +530,16 @@ primary     = INT
             | IDENT "(" [ expr { "," expr } ] ")"
             | "(" expr ")" ;
 
-bytes_literal = "." "{" [ expr { "," expr } [ "," ] ] "}" ;
+bytes_literal  = "." "{" [ expr { "," expr } [ "," ] ] "}" ;
+struct_literal = "." "{" [ field_init { "," field_init } [ "," ] ] "}" ;
+field_init     = "." IDENT "=" expr ;
 
 wex_access  = "wex" "." IDENT [ "(" [ expr { "," expr } ] ")" ] ;
 std_access  = "std" "." IDENT "(" [ expr { "," expr } ] ")" ;
 ```
+
+A trailing comma is accepted in parameter lists, call arguments, struct fields
+and initializer lists.
 
 ## 11. Examples
 
