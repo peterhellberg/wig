@@ -398,6 +398,20 @@ fn move_moth() void {
         pvy = 0;
     }
 
+    // Once close on an axis, sit exactly under the pointer instead of
+    // stopping with the cursor at a wing edge.
+    if (mouse_on != 0) {
+        if (px >= mouse_x - 2 and px <= mouse_x + 2) {
+            px = mouse_x;
+            pvx = 0;
+        }
+
+        if (py >= mouse_y - 2 and py <= mouse_y + 2) {
+            py = mouse_y;
+            pvy = 0;
+        }
+    }
+
     if (inv > 0) {
         inv -= 1;
     }
