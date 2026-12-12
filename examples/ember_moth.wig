@@ -62,10 +62,14 @@ var pulse_x: i32 = 0;
 var pulse_y: i32 = 0;
 var pulse_t: i32 = 0;
 
-// Five drifting embers: x, y and remaining life.
-var ex: [5]i32;
-var ey: [5]i32;
-var el: [5]i32;
+// Five drifting embers.
+struct Ember {
+    x: i32;
+    y: i32;
+    life: i32;
+}
+
+var embers: [5]Ember;
 
 // ---- helpers -------------------------------------------------------------
 
@@ -138,60 +142,60 @@ fn set_palette() void {
 
 fn spawn_ember(i: i32) void {
     var h = hash(t + i * 131 + 7);
-    ex[i] = 30 + h % 260;
-    ey[i] = 128 + (h / 7) % 22;
-    el[i] = 100 + (h / 13) % 90;
+    embers[i].x = 30 + h % 260;
+    embers[i].y = 128 + (h / 7) % 22;
+    embers[i].life = 100 + (h / 13) % 90;
 }
 
 fn step_ember(i: i32) void {
-    if (el[i] <= 0) {
+    if (embers[i].life <= 0) {
         if (hash(t + i * 37) % 45 == 0) {
             spawn_ember(i);
         }
         return;
     }
 
-    el[i] -= 1;
-    ey[i] -= 1;
-    ex[i] += tri(el[i] + i * 17, 60) / 12 - 2;
-    ex[i] = clamp(ex[i], 3, 316);
-    if (ey[i] < 18) {
-        el[i] = 0;
+    embers[i].life -= 1;
+    embers[i].y -= 1;
+    embers[i].x += tri(embers[i].life + i * 17, 60) / 12 - 2;
+    embers[i].x = clamp(embers[i].x, 3, 316);
+    if (embers[i].y < 18) {
+        embers[i].life = 0;
     }
 
     var radius = 12;
     if (pulse_t > 0) {
         radius = 20;
     }
-    if (dist2(ex[i], ey[i], px, py) < radius * radius) {
+    if (dist2(embers[i].x, embers[i].y, px, py) < radius * radius) {
         fire = clamp(fire + 8, 5, 100);
         flare = 8;
         dawn += 4;
-        pulse_x = ex[i];
-        pulse_y = ey[i];
+        pulse_x = embers[i].x;
+        pulse_y = embers[i].y;
         pulse_t = 8;
-        el[i] = 0;
+        embers[i].life = 0;
     }
 }
 
 fn draw_ember(i: i32) void {
-    if (el[i] <= 0) {
+    if (embers[i].life <= 0) {
         return;
     }
     var c = 14;
-    if (el[i] < 50) {
+    if (embers[i].life < 50) {
         c = 9;
     }
-    if (el[i] < 25) {
+    if (embers[i].life < 25) {
         c = 7;
     }
-    wex.pset(ex[i], ey[i], 15);
-    wex.pset(ex[i] - 1, ey[i], c);
-    wex.pset(ex[i] + 1, ey[i], c);
-    wex.pset(ex[i], ey[i] - 1, c);
-    wex.pset(ex[i], ey[i] + 1, c);
+    wex.pset(embers[i].x, embers[i].y, 15);
+    wex.pset(embers[i].x - 1, embers[i].y, c);
+    wex.pset(embers[i].x + 1, embers[i].y, c);
+    wex.pset(embers[i].x, embers[i].y - 1, c);
+    wex.pset(embers[i].x, embers[i].y + 1, c);
     if (t % 4 == 0) {
-        wex.pset(ex[i] + 2, ey[i] - 2, c);
+        wex.pset(embers[i].x + 2, embers[i].y - 2, c);
     }
 }
 
@@ -505,7 +509,7 @@ export fn update() void {
             fire = 70;
             var i = 0;
             while (i < 5) {
-                el[i] = 0;
+                embers[i].life = 0;
                 i += 1;
             }
         }
