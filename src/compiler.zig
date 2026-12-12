@@ -58,7 +58,7 @@ const StructField = struct { name: []const u8, offset: u32 };
 
 const StructInfo = struct { fields: []const StructField, size: u32 };
 
-pub const Data = struct { offset: u32, bytes: []const u8 };
+pub const Data = struct { offset: u32, bytes: []const u8, terminated: bool = true };
 
 pub const GlobalDef = struct { name: []const u8, value: i64 };
 
@@ -923,8 +923,6 @@ pub const Compiler = struct {
                     }
 
                     if (g.array_len != null or struct_name != null) {
-                        if (g.init != null) return self.fail("array and struct initializers are not supported yet", .{});
-
                         const len_value: i64 = if (g.array_len) |len_expr| try self.constEval(len_expr) else 1;
 
                         if (len_value <= 0 or len_value > 16384) {
@@ -945,6 +943,34 @@ pub const Compiler = struct {
                         self.next_data += bytes;
 
                         try self.globals.put(g.name, .{ .kind = .array, .offset = offset, .len = len, .elem_size = elem_size, .struct_name = struct_name });
+
+                        if (g.init) |initializer| {
+                            if (struct_name != null) return self.fail("struct initializers are not supported yet", .{});
+
+                            switch (initializer.*) {
+                                .bytes => |items| {
+                                    if (items.len != @as(usize, len)) {
+                                        return self.fail("array initializer needs {d} element(s), got {d}", .{ len, items.len });
+                                    }
+
+                                    const data = try self.ctx.alloc.alloc(u8, bytes);
+
+                                    for (items, 0..) |element, idx| {
+                                        const value = try self.constEval(element);
+                                        const v32 = std.math.cast(i32, value) orelse return self.fail("array element {d} does not fit in i32", .{value});
+                                        const u: u32 = @bitCast(v32);
+
+                                        data[idx * 4] = @intCast(u & 0xFF);
+                                        data[idx * 4 + 1] = @intCast((u >> 8) & 0xFF);
+                                        data[idx * 4 + 2] = @intCast((u >> 16) & 0xFF);
+                                        data[idx * 4 + 3] = @intCast((u >> 24) & 0xFF);
+                                    }
+
+                                    try self.data.append(self.ctx.alloc, .{ .offset = offset, .bytes = data, .terminated = false });
+                                },
+                                else => return self.fail("array initializer must be .{{ ... }}", .{}),
+                            }
+                        }
                     } else {
                         const value: i64 = if (g.init) |initializer| try self.constEval(initializer) else 0;
                         const wat = try std.fmt.allocPrint(self.ctx.alloc, "$gl_{s}", .{g.name});
@@ -1004,7 +1030,7 @@ pub const Compiler = struct {
 
         for (self.data.items) |d| {
             try appendFmt(&module, self.ctx.alloc, "  (data (i32.const {d}) ", .{d.offset});
-            try appendWatStringZ(&module, self.ctx.alloc, d.bytes);
+            try appendWatString(&module, self.ctx.alloc, d.bytes, d.terminated);
             try module.appendSlice(self.ctx.alloc, ")\n");
         }
 
@@ -1392,9 +1418,9 @@ pub const Compiler = struct {
                 try payload.append(alloc, 0x41); // i32.const
                 try appendI32Leb(&payload, alloc, @intCast(d.offset));
                 try payload.append(alloc, 0x0B);
-                try appendU32Leb(&payload, alloc, @intCast(d.bytes.len + 1));
+                try appendU32Leb(&payload, alloc, @intCast(d.bytes.len + @intFromBool(d.terminated)));
                 try payload.appendSlice(alloc, d.bytes);
-                try payload.append(alloc, 0);
+                if (d.terminated) try payload.append(alloc, 0);
             }
 
             try appendSection(&module, alloc, 11, payload.items);
@@ -1437,7 +1463,7 @@ fn appendFmt(list: *std.ArrayList(u8), alloc: Allocator, comptime fmt: []const u
     try list.appendSlice(alloc, text);
 }
 
-pub fn appendWatStringZ(list: *std.ArrayList(u8), alloc: Allocator, data: []const u8) !void {
+pub fn appendWatString(list: *std.ArrayList(u8), alloc: Allocator, data: []const u8, terminated: bool) !void {
     const hex = "0123456789abcdef";
 
     try list.append(alloc, '"');
@@ -1452,7 +1478,9 @@ pub fn appendWatStringZ(list: *std.ArrayList(u8), alloc: Allocator, data: []cons
         }
     }
 
-    try list.appendSlice(alloc, "\\00\"");
+    if (terminated) try list.appendSlice(alloc, "\\00");
+
+    try list.append(alloc, '"');
 }
 
 test "function signature deduplication" {

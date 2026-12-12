@@ -427,6 +427,22 @@ test "array globals use linear memory and bounds checks" {
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 16) \"HI\\00\"") != null);
 }
 
+test "array initializers write i32 data" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\var a: [3]i32 = .{ 1, 2, 3 };
+        \\export fn f() i32 {
+        \\    wex.text("HI", 0, 0, 1);
+        \\    return a[0];
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 0) \"\\01\\00\\00\\00\\02\\00\\00\\00\\03\\00\\00\\00\")") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 12) \"HI\\00\"") != null);
+}
+
 test "struct globals use field offsets" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
