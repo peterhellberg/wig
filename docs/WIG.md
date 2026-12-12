@@ -362,6 +362,20 @@ The number of arguments must match the function declaration.
 A `void` call may be used as an expression statement. A `void` value may not be
 used as an operand, argument, initializer or return value.
 
+### 6.5 Standard math helpers
+
+`std` provides a few integer helpers. They are expanded inline by the compiler,
+not imported from the host:
+
+```wig
+std.abs(x)
+std.min(a, b)
+std.max(a, b)
+std.clamp(v, lo, hi)
+```
+
+`std.clamp` returns `v` limited to the range `lo..hi`.
+
 ## 7. Scopes and name resolution
 
 - Function bodies, `if` branches, `while` bodies and bare blocks each introduce
@@ -371,7 +385,7 @@ used as an operand, argument, initializer or return value.
 - Local variables may shadow parameters and globals in nested scopes.
 - Functions have their own namespace: a function name does not conflict with a
   variable of the same name.
-- The `wex` namespace is reserved and is not a normal variable.
+- The `wex` and `std` namespaces are reserved and are not normal variables.
 
 ## 8. Built-in wex API
 
@@ -488,6 +502,7 @@ primary     = INT
             | "true"
             | "false"
             | wex_access
+            | std_access
             | IDENT [ "[" expr "]" ] [ "." IDENT ]
             | IDENT "(" [ expr { "," expr } ] ")"
             | "(" expr ")" ;
@@ -495,6 +510,7 @@ primary     = INT
 bytes_literal = "." "{" [ expr { "," expr } [ "," ] ] "}" ;
 
 wex_access  = "wex" "." IDENT [ "(" [ expr { "," expr } ] ")" ] ;
+std_access  = "std" "." IDENT "(" [ expr { "," expr } ] ")" ;
 ```
 
 ## 11. Examples
