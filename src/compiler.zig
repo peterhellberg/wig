@@ -47,7 +47,13 @@ const Symbol = struct {
     data: ?[]const u8 = null,
     offset: u32 = 0,
     len: u32 = 0,
+    elem_size: u32 = 4,
+    struct_name: ?[]const u8 = null,
 };
+
+const StructField = struct { name: []const u8, offset: u32 };
+
+const StructInfo = struct { fields: []const StructField, size: u32 };
 
 pub const Data = struct { offset: u32, bytes: []const u8 };
 
@@ -75,6 +81,7 @@ fn funcSigIndex(sigs: []const FuncSig, sig: FuncSig) ?u32 {
 pub const Compiler = struct {
     ctx: *Ctx,
     consts: std.StringHashMap(ConstValue),
+    structs: std.StringHashMap(StructInfo),
     globals: std.StringHashMap(Symbol),
     funcs: std.StringHashMap(FuncDecl),
     externs: std.StringHashMap(FuncDecl),
@@ -100,6 +107,7 @@ pub const Compiler = struct {
         return .{
             .ctx = ctx,
             .consts = std.StringHashMap(ConstValue).init(alloc),
+            .structs = std.StringHashMap(StructInfo).init(alloc),
             .globals = std.StringHashMap(Symbol).init(alloc),
             .funcs = std.StringHashMap(FuncDecl).init(alloc),
             .externs = std.StringHashMap(FuncDecl).init(alloc),
@@ -257,7 +265,7 @@ pub const Compiler = struct {
 
     pub fn exprType(self: *Compiler, expr: *Expr) !Type {
         return switch (expr.*) {
-            .int, .str, .bytes, .index, .unary, .binary => .i32,
+            .int, .str, .bytes, .index, .field, .unary, .binary => .i32,
             .ident => |name| blk: {
                 const sym = try self.resolve(name);
 
@@ -382,11 +390,48 @@ pub const Compiler = struct {
 
         try self.line("i32.const {d}", .{base.offset});
         try self.line("local.get {s}", .{idx});
-        try self.line("i32.const 4", .{});
+        try self.line("i32.const {d}", .{base.elem_size});
         try self.line("i32.mul", .{});
         try self.line("i32.add", .{});
 
         return idx;
+    }
+
+    fn fieldOffset(self: *Compiler, struct_name: []const u8, field: []const u8) !u32 {
+        const info = self.structs.get(struct_name) orelse return self.fail("unknown struct '{s}'", .{struct_name});
+
+        for (info.fields) |f| {
+            if (std.mem.eql(u8, f.name, field)) return f.offset;
+        }
+
+        return self.fail("struct '{s}' has no field '{s}'", .{ struct_name, field });
+    }
+
+    // Leaves the address of `base.field` on the stack. `base` is either a
+    // struct global or an indexed element of an array of structs.
+    fn emitFieldAddress(self: *Compiler, base: *Expr, field: []const u8) Error!void {
+        switch (base.*) {
+            .ident => |name| {
+                const sym = try self.resolve(name);
+
+                if (sym.kind != .array or sym.struct_name == null) return self.fail("'{s}' is not a struct", .{name});
+                if (sym.len != 1) return self.fail("array '{s}' needs an index", .{name});
+
+                try self.line("i32.const {d}", .{sym.offset});
+                try self.line("i32.const {d}", .{try self.fieldOffset(sym.struct_name.?, field)});
+                try self.line("i32.add", .{});
+            },
+            .index => |ix| {
+                const sym = try self.resolve(ix.base);
+
+                if (sym.kind != .array or sym.struct_name == null) return self.fail("'{s}' is not an array of structs", .{ix.base});
+
+                _ = try self.emitIndexAddress(sym, ix.index);
+                try self.line("i32.const {d}", .{try self.fieldOffset(sym.struct_name.?, field)});
+                try self.line("i32.add", .{});
+            },
+            else => return self.fail("field access needs a global or an array element", .{}),
+        }
     }
 
     pub fn emitExpr(self: *Compiler, expr: *Expr) !void {
@@ -409,8 +454,13 @@ pub const Compiler = struct {
                 const base = try self.resolve(ix.base);
 
                 if (base.kind != .array) return self.fail("'{s}' is not an array", .{ix.base});
+                if (base.struct_name != null) return self.fail("'{s}' is an array of structs; use a field", .{ix.base});
 
                 _ = try self.emitIndexAddress(base, ix.index);
+                try self.line("i32.load", .{});
+            },
+            .field => |f| {
+                try self.emitFieldAddress(f.base, f.name);
                 try self.line("i32.load", .{});
             },
             .unary => |u| {
@@ -514,46 +564,58 @@ pub const Compiler = struct {
             .assign => |a| {
                 if (try self.exprType(a.value) == .void) return self.fail("cannot assign void", .{});
 
-                switch (a.target) {
-                    .name => |name| {
-                        const sym = try self.resolve(name);
+                if (a.target.index == null and a.target.field == null) {
+                    const name = a.target.base;
+                    const sym = try self.resolve(name);
 
-                        if (sym.kind == .constant) return self.fail("cannot assign to constant '{s}'", .{name});
-                        if (sym.kind == .array) return self.fail("array '{s}' needs an index", .{name});
+                    if (sym.kind == .constant) return self.fail("cannot assign to constant '{s}'", .{name});
+                    if (sym.kind == .array) return self.fail("array '{s}' needs an index", .{name});
 
-                        if (a.op == .set) {
-                            try self.emitExpr(a.value);
-                        } else {
-                            try self.emitGet(sym);
-                            try self.emitExpr(a.value);
-                            try self.line("{s}", .{assignOpWat(a.op)});
-                        }
+                    if (a.op == .set) {
+                        try self.emitExpr(a.value);
+                    } else {
+                        try self.emitGet(sym);
+                        try self.emitExpr(a.value);
+                        try self.line("{s}", .{assignOpWat(a.op)});
+                    }
 
-                        try self.emitSet(sym);
-                    },
-                    .index => |ix| {
-                        const base = try self.resolve(ix.base);
-
-                        if (base.kind != .array) return self.fail("'{s}' is not an array", .{ix.base});
-
-                        _ = try self.emitIndexAddress(base, ix.index);
-
-                        if (a.op == .set) {
-                            try self.emitExpr(a.value);
-                        } else {
-                            const addr = try self.newTemp();
-
-                            try self.line("local.set {s}", .{addr});
-                            try self.line("local.get {s}", .{addr});
-                            try self.line("local.get {s}", .{addr});
-                            try self.line("i32.load", .{});
-                            try self.emitExpr(a.value);
-                            try self.line("{s}", .{assignOpWat(a.op)});
-                        }
-
-                        try self.line("i32.store", .{});
-                    },
+                    try self.emitSet(sym);
+                    return;
                 }
+
+                if (a.target.field) |field| {
+                    const base_expr = try self.ctx.alloc.create(Expr);
+
+                    if (a.target.index) |idx| {
+                        base_expr.* = .{ .index = .{ .base = a.target.base, .index = idx } };
+                    } else {
+                        base_expr.* = .{ .ident = a.target.base };
+                    }
+
+                    try self.emitFieldAddress(base_expr, field);
+                } else {
+                    const sym = try self.resolve(a.target.base);
+
+                    if (sym.kind != .array) return self.fail("'{s}' is not an array", .{a.target.base});
+                    if (sym.struct_name != null) return self.fail("'{s}' is an array of structs; assign a field", .{a.target.base});
+
+                    _ = try self.emitIndexAddress(sym, a.target.index.?);
+                }
+
+                if (a.op == .set) {
+                    try self.emitExpr(a.value);
+                } else {
+                    const addr = try self.newTemp();
+
+                    try self.line("local.set {s}", .{addr});
+                    try self.line("local.get {s}", .{addr});
+                    try self.line("local.get {s}", .{addr});
+                    try self.line("i32.load", .{});
+                    try self.emitExpr(a.value);
+                    try self.line("{s}", .{assignOpWat(a.op)});
+                }
+
+                try self.line("i32.store", .{});
             },
             .expr => |expr| {
                 const typ = try self.exprType(expr);
@@ -691,6 +753,30 @@ pub const Compiler = struct {
             }
         }
 
+        // Struct layouts.
+        for (program) |*item| {
+            switch (item.*) {
+                .struct_decl => |s| {
+                    if (self.structs.contains(s.name)) return self.fail("struct '{s}' is already declared", .{s.name});
+
+                    const fields = try self.ctx.alloc.alloc(StructField, s.fields.len);
+                    var seen = std.StringHashMap(void).init(self.ctx.alloc);
+                    var offset: u32 = 0;
+
+                    for (s.fields, 0..) |f, idx| {
+                        if (seen.contains(f.name)) return self.fail("struct '{s}' has duplicate field '{s}'", .{ s.name, f.name });
+
+                        try seen.put(f.name, {});
+                        fields[idx] = .{ .name = f.name, .offset = offset };
+                        offset += 4;
+                    }
+
+                    try self.structs.put(s.name, .{ .fields = fields, .size = offset });
+                },
+                else => {},
+            }
+        }
+
         // Register functions and externs before generating bodies.
         for (program) |*item| {
             switch (item.*) {
@@ -713,10 +799,20 @@ pub const Compiler = struct {
                 .global => |g| {
                     if (self.globals.contains(g.name) or self.consts.contains(g.name)) return self.fail("global '{s}' is already declared", .{g.name});
 
-                    if (g.array_len) |len_expr| {
-                        if (g.init != null) return self.fail("array initializers are not supported yet", .{});
+                    var elem_size: u32 = 4;
+                    var struct_name: ?[]const u8 = null;
 
-                        const len_value = try self.constEval(len_expr);
+                    if (!std.mem.eql(u8, g.elem, "i32")) {
+                        const info = self.structs.get(g.elem) orelse return self.fail("unknown type '{s}'", .{g.elem});
+
+                        elem_size = info.size;
+                        struct_name = g.elem;
+                    }
+
+                    if (g.array_len != null or struct_name != null) {
+                        if (g.init != null) return self.fail("array and struct initializers are not supported yet", .{});
+
+                        const len_value: i64 = if (g.array_len) |len_expr| try self.constEval(len_expr) else 1;
 
                         if (len_value <= 0 or len_value > 16384) {
                             return self.fail("array length must be between 1 and 16384", .{});
@@ -727,7 +823,7 @@ pub const Compiler = struct {
                         self.next_data = (self.next_data + 3) / 4 * 4;
 
                         const offset = self.next_data;
-                        const bytes = len * 4;
+                        const bytes = len * elem_size;
 
                         if (offset + bytes > 65536) {
                             return self.fail("array data does not fit in the cart's 64 KiB memory", .{});
@@ -735,7 +831,7 @@ pub const Compiler = struct {
 
                         self.next_data += bytes;
 
-                        try self.globals.put(g.name, .{ .kind = .array, .offset = offset, .len = len });
+                        try self.globals.put(g.name, .{ .kind = .array, .offset = offset, .len = len, .elem_size = elem_size, .struct_name = struct_name });
                     } else {
                         const value: i64 = if (g.init) |initializer| try self.constEval(initializer) else 0;
                         const wat = try std.fmt.allocPrint(self.ctx.alloc, "$gl_{s}", .{g.name});

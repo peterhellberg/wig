@@ -16,14 +16,16 @@ pub const Expr = union(enum) {
     bytes: []*Expr,
     ident: []const u8,
     index: struct { base: []const u8, index: *Expr },
+    field: struct { base: *Expr, name: []const u8 },
     unary: struct { op: UnOp, expr: *Expr },
     binary: struct { op: BinOp, left: *Expr, right: *Expr },
     call: struct { name: []const u8, args: []*Expr },
 };
 
-pub const LValue = union(enum) {
-    name: []const u8,
-    index: struct { base: []const u8, index: *Expr },
+pub const LValue = struct {
+    base: []const u8,
+    index: ?*Expr = null,
+    field: ?[]const u8 = null,
 };
 
 pub const Block = []*Stmt;
@@ -43,6 +45,10 @@ pub const Stmt = union(enum) {
 
 pub const Param = struct { name: []const u8, typ: Type };
 
+pub const StructField = struct { name: []const u8, typ: Type };
+
+pub const StructDecl = struct { name: []const u8, fields: []StructField };
+
 pub const FuncDecl = struct {
     name: []const u8,
     params: []Param,
@@ -54,7 +60,8 @@ pub const FuncDecl = struct {
 
 pub const Item = union(enum) {
     const_decl: struct { name: []const u8, expr: *Expr },
-    global: struct { name: []const u8, init: ?*Expr, array_len: ?*Expr = null },
+    struct_decl: StructDecl,
+    global: struct { name: []const u8, init: ?*Expr, array_len: ?*Expr = null, elem: []const u8 = "i32" },
     func: FuncDecl,
 };
 

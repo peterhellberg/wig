@@ -427,6 +427,28 @@ test "array globals use linear memory and bounds checks" {
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 16) \"HI\\00\"") != null);
 }
 
+test "struct globals use field offsets" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\struct Ember { x: i32; y: i32; }
+        \\var embers: [2]Ember;
+        \\var solo: Ember;
+        \\export fn f(i: i32) i32 {
+        \\    embers[i].x = i;
+        \\    solo.y += 3;
+        \\    return embers[i].x + solo.y;
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(memory (export \"memory\") 1)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.load") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.store") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "$gl_embers") == null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "$gl_solo") == null);
+}
+
 test "editor completions match the wex API" {
     const alloc = std.testing.allocator;
     const vim_src = try std.Io.Dir.cwd().readFileAlloc(

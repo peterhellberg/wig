@@ -23,7 +23,7 @@ const Program = ast.Program;
 const reserved = [_][]const u8{
     "const",  "var",   "fn",       "export", "extern", "if",  "else", "while",
     "return", "break", "continue", "true",   "false",  "and", "or",   "not",
-    "wex",
+    "wex",    "struct",
 };
 
 fn isReserved(text: []const u8) bool {
@@ -133,24 +133,59 @@ pub const Parser = struct {
 
                 _ = try self.expect(";");
                 try items.append(self.ctx.alloc, .{ .const_decl = .{ .name = name, .expr = expr } });
+            } else if (self.accept("struct")) {
+                const name = try self.expectIdent();
+
+                _ = try self.expect("{");
+
+                var fields: std.ArrayList(ast.StructField) = .empty;
+
+                while (!self.at("}")) {
+                    const fname = try self.expectIdent();
+
+                    _ = try self.expect(":");
+
+                    const ftype = try self.parseType();
+
+                    if (ftype == .void) {
+                        return self.ctx.fail(self.peek(0), "struct field cannot be void", .{});
+                    }
+
+                    _ = try self.expect(";");
+                    try fields.append(self.ctx.alloc, .{ .name = fname, .typ = ftype });
+                }
+
+                _ = try self.expect("}");
+                try items.append(self.ctx.alloc, .{ .struct_decl = .{ .name = name, .fields = try fields.toOwnedSlice(self.ctx.alloc) } });
             } else if (self.accept("var")) {
                 const name = try self.expectIdent();
 
                 var array_len: ?*Expr = null;
+                var elem: []const u8 = "i32";
 
                 if (self.accept(":")) {
                     if (self.accept("[")) {
                         array_len = try self.parseExpr();
 
                         _ = try self.expect("]");
+                    }
 
-                        const element = try self.parseType();
+                    const tok = self.peek(0);
 
-                        if (element == .void) {
-                            return self.ctx.fail(self.peek(0), "array element type cannot be void", .{});
+                    if (tok.kind != .ident) {
+                        return self.ctx.fail(tok, "expected a type", .{});
+                    }
+
+                    if (isTypeName(tok.text)) {
+                        const typ = try self.parseType();
+
+                        if (typ == .void) {
+                            return self.ctx.fail(tok, "global type cannot be void", .{});
                         }
+                    } else if (isReserved(tok.text)) {
+                        return self.ctx.fail(tok, "expected a type", .{});
                     } else {
-                        _ = try self.parseType();
+                        elem = try self.expectIdent();
                     }
                 }
 
@@ -159,7 +194,7 @@ pub const Parser = struct {
                 if (self.accept("=")) init = try self.parseExpr();
 
                 _ = try self.expect(";");
-                try items.append(self.ctx.alloc, .{ .global = .{ .name = name, .init = init, .array_len = array_len } });
+                try items.append(self.ctx.alloc, .{ .global = .{ .name = name, .init = init, .array_len = array_len, .elem = elem } });
             } else if (self.accept("export")) {
                 _ = try self.expect("fn");
                 try items.append(self.ctx.alloc, .{ .func = try self.parseFn(true, false) });
@@ -312,14 +347,19 @@ pub const Parser = struct {
             return self.mkStmt(.nop);
         }
 
-        if (self.indexAssignAhead()) {
+        if (self.accessAssignAhead()) {
             const base = try self.expectIdent();
 
-            _ = try self.expect("[");
+            var index: ?*Expr = null;
+            var field: ?[]const u8 = null;
 
-            const index = try self.parseExpr();
+            if (self.accept("[")) {
+                index = try self.parseExpr();
 
-            _ = try self.expect("]");
+                _ = try self.expect("]");
+            }
+
+            if (self.accept(".")) field = try self.expectIdent();
 
             const op = assignOp(self.peek(0).text).?;
 
@@ -329,23 +369,7 @@ pub const Parser = struct {
 
             _ = try self.expect(";");
 
-            return self.mkStmt(.{ .assign = .{ .target = .{ .index = .{ .base = base, .index = index } }, .op = op, .value = value } });
-        }
-
-        if (self.peek(0).kind == .ident and !isReserved(self.peek(0).text)) {
-            const op_text = self.peek(1).text;
-
-            if (assignOp(op_text)) |op| {
-                const target = try self.expectIdent();
-
-                self.i += 1;
-
-                const value = try self.parseExpr();
-
-                _ = try self.expect(";");
-
-                return self.mkStmt(.{ .assign = .{ .target = .{ .name = target }, .op = op, .value = value } });
-            }
+            return self.mkStmt(.{ .assign = .{ .target = .{ .base = base, .index = index, .field = field }, .op = op, .value = value } });
         }
 
         const expr = try self.parseExpr();
@@ -355,30 +379,43 @@ pub const Parser = struct {
         return self.mkStmt(.{ .expr = expr });
     }
 
-    // Distinguish `a[i] = v` from an expression statement like `a[i] + 1;`
-    // without consuming the index expression.
-    fn indexAssignAhead(self: *Parser) bool {
+    // Distinguish `a[i].x = v` from an expression statement like `a[i] + 1;`
+    // without consuming the access chain.
+    fn accessAssignAhead(self: *Parser) bool {
         if (self.peek(0).kind != .ident or isReserved(self.peek(0).text)) return false;
-        if (!std.mem.eql(u8, self.peek(1).text, "[")) return false;
 
-        var depth: i32 = 0;
         var j: usize = 1;
 
-        while (j < 256) : (j += 1) {
-            const text = self.peek(j).text;
+        if (std.mem.eql(u8, self.peek(j).text, "[")) {
+            var depth: i32 = 0;
 
-            if (text.len == 0) return false;
+            while (j < 256) : (j += 1) {
+                const text = self.peek(j).text;
 
-            if (std.mem.eql(u8, text, "[")) depth += 1;
+                if (text.len == 0) return false;
 
-            if (std.mem.eql(u8, text, "]")) {
-                depth -= 1;
+                if (std.mem.eql(u8, text, "[")) depth += 1;
 
-                if (depth == 0) return assignOp(self.peek(j + 1).text) != null;
+                if (std.mem.eql(u8, text, "]")) {
+                    depth -= 1;
+
+                    if (depth == 0) {
+                        j += 1;
+                        break;
+                    }
+                }
             }
+
+            if (depth != 0) return false;
         }
 
-        return false;
+        if (std.mem.eql(u8, self.peek(j).text, ".")) {
+            if (self.peek(j + 1).kind != .ident) return false;
+
+            j += 2;
+        }
+
+        return assignOp(self.peek(j).text) != null;
     }
 
     pub fn parseExpr(self: *Parser) Error!*Expr {
@@ -547,14 +584,6 @@ pub const Parser = struct {
         if (tok.kind == .ident and !isReserved(tok.text)) {
             const name = try self.expectIdent();
 
-            if (self.accept("[")) {
-                const index = try self.parseExpr();
-
-                _ = try self.expect("]");
-
-                return self.mkExpr(.{ .index = .{ .base = name, .index = index } });
-            }
-
             if (self.accept("(")) {
                 var args: std.ArrayList(*Expr) = .empty;
 
@@ -571,7 +600,23 @@ pub const Parser = struct {
                 return self.mkExpr(.{ .call = .{ .name = name, .args = try args.toOwnedSlice(self.ctx.alloc) } });
             }
 
-            return self.mkExpr(.{ .ident = name });
+            var expr = try self.mkExpr(.{ .ident = name });
+
+            if (self.accept("[")) {
+                const index = try self.parseExpr();
+
+                _ = try self.expect("]");
+
+                expr = try self.mkExpr(.{ .index = .{ .base = name, .index = index } });
+            }
+
+            if (self.accept(".")) {
+                const field = try self.expectIdent();
+
+                expr = try self.mkExpr(.{ .field = .{ .base = expr, .name = field } });
+            }
+
+            return expr;
         }
 
         if (self.accept("(")) {
