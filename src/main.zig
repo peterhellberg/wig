@@ -488,7 +488,7 @@ test "std math helpers compile inline" {
 
     const out = try compileForTest(arena.allocator(),
         \\export fn f(a: i32, b: i32) i32 {
-        \\    return std.abs(a) + std.min(a, b) + std.max(a, b) + std.clamp(a, 0, b) + std.mod(a, b);
+        \\    return std.abs(a) + std.min(a, b) + std.max(a, b) + std.clamp(a, 0, b) + std.mod(a, b) + std.digits(a) + std.digit(a, b);
         \\}
     );
 

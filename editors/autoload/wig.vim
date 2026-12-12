@@ -33,6 +33,8 @@ let s:std = [
       \ 'std.max(',
       \ 'std.clamp(',
       \ 'std.mod(',
+      \ 'std.digits(',
+      \ 'std.digit(',
       \ ]
 
 let s:wex_signatures = {
@@ -66,6 +68,8 @@ let s:std_signatures = {
       \ 'std.max': 'std.max(a: i32, b: i32) i32',
       \ 'std.clamp': 'std.clamp(v: i32, lo: i32, hi: i32) i32',
       \ 'std.mod': 'std.mod(v: i32, n: i32) i32',
+      \ 'std.digits': 'std.digits(n: i32) i32',
+      \ 'std.digit': 'std.digit(n: i32, place: i32) i32',
       \ }
 
 function! wig#Complete(findstart, base) abort

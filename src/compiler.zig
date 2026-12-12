@@ -714,6 +714,125 @@ pub const Compiler = struct {
             return;
         }
 
+        if (std.mem.eql(u8, member, "digits")) {
+            const v = try self.newTemp();
+            const d = try self.newTemp();
+
+            try self.emitExpr(args[0]);
+            try self.line("local.set {s}", .{v});
+
+            try self.line("i32.const 1", .{});
+            try self.line("local.set {s}", .{d});
+
+            self.label_counter += 1;
+
+            const tag = self.label_counter;
+            const brk = try std.fmt.allocPrint(self.ctx.alloc, "$sbrk{d}", .{tag});
+            const cont = try std.fmt.allocPrint(self.ctx.alloc, "$slp{d}", .{tag});
+
+            try self.line("block {s}", .{brk});
+            try self.line("loop {s}", .{cont});
+
+            // Stop once -9 <= v <= 9.
+            try self.line("local.get {s}", .{v});
+            try self.line("i32.const 10", .{});
+            try self.line("i32.lt_s", .{});
+            try self.line("if", .{});
+            try self.line("local.get {s}", .{v});
+            try self.line("i32.const -10", .{});
+            try self.line("i32.gt_s", .{});
+            try self.line("if", .{});
+            try self.line("br {s}", .{brk});
+            try self.line("end", .{});
+            try self.line("end", .{});
+
+            try self.line("local.get {s}", .{v});
+            try self.line("i32.const 10", .{});
+            try self.line("i32.div_s", .{});
+            try self.line("local.set {s}", .{v});
+
+            try self.line("local.get {s}", .{d});
+            try self.line("i32.const 1", .{});
+            try self.line("i32.add", .{});
+            try self.line("local.set {s}", .{d});
+
+            try self.line("br {s}", .{cont});
+            try self.line("end", .{});
+            try self.line("end", .{});
+
+            try self.line("local.get {s}", .{d});
+
+            return;
+        }
+
+        if (std.mem.eql(u8, member, "digit")) {
+            const v = try self.newTemp();
+            const p = try self.newTemp();
+            const r = try self.newTemp();
+
+            try self.emitExpr(args[0]);
+            try self.line("local.set {s}", .{v});
+            try self.emitExpr(args[1]);
+            try self.line("local.set {s}", .{p});
+
+            // A negative place has no digit; make the result zero.
+            try self.line("local.get {s}", .{p});
+            try self.line("i32.const 0", .{});
+            try self.line("i32.lt_s", .{});
+            try self.line("if", .{});
+            try self.line("i32.const 0", .{});
+            try self.line("local.set {s}", .{v});
+            try self.line("i32.const 0", .{});
+            try self.line("local.set {s}", .{p});
+            try self.line("end", .{});
+
+            self.label_counter += 1;
+
+            const tag = self.label_counter;
+            const brk = try std.fmt.allocPrint(self.ctx.alloc, "$sbrk{d}", .{tag});
+            const cont = try std.fmt.allocPrint(self.ctx.alloc, "$slp{d}", .{tag});
+
+            try self.line("block {s}", .{brk});
+            try self.line("loop {s}", .{cont});
+            try self.line("local.get {s}", .{p});
+            try self.line("i32.const 0", .{});
+            try self.line("i32.le_s", .{});
+            try self.line("br_if {s}", .{brk});
+
+            try self.line("local.get {s}", .{v});
+            try self.line("i32.const 10", .{});
+            try self.line("i32.div_s", .{});
+            try self.line("local.set {s}", .{v});
+
+            try self.line("local.get {s}", .{p});
+            try self.line("i32.const 1", .{});
+            try self.line("i32.sub", .{});
+            try self.line("local.set {s}", .{p});
+
+            try self.line("br {s}", .{cont});
+            try self.line("end", .{});
+            try self.line("end", .{});
+
+            try self.line("local.get {s}", .{v});
+            try self.line("i32.const 10", .{});
+            try self.line("i32.rem_s", .{});
+            try self.line("local.set {s}", .{r});
+
+            try self.line("local.get {s}", .{r});
+            try self.line("i32.const 0", .{});
+            try self.line("i32.lt_s", .{});
+            try self.line("if", .{});
+            try self.line("i32.const 0", .{});
+            try self.line("local.get {s}", .{r});
+            try self.line("i32.sub", .{});
+            try self.line("local.set {s}", .{r});
+            try self.line("end", .{});
+
+            try self.line("local.get {s}", .{r});
+
+            return;
+        }
+
         // clamp(v, lo, hi)
         const v = try self.newTemp();
         const lo = try self.newTemp();

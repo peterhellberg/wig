@@ -16,6 +16,8 @@ pub const builtins = [_]Builtin{
     .{ .name = "max", .params = &.{ .i32, .i32 }, .ret = .i32 },
     .{ .name = "clamp", .params = &.{ .i32, .i32, .i32 }, .ret = .i32 },
     .{ .name = "mod", .params = &.{ .i32, .i32 }, .ret = .i32 },
+    .{ .name = "digits", .params = &.{.i32}, .ret = .i32 },
+    .{ .name = "digit", .params = &.{ .i32, .i32 }, .ret = .i32 },
 };
 
 pub fn builtin(name: []const u8) ?*const Builtin {
