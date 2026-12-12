@@ -400,14 +400,6 @@ fn draw_fire() void {
     var fx = 160;
     var fy = 150;
 
-    if (fire > 0) {
-        var glow = 10 + fire / 4 + flare;
-        wex.circ(fx, fy - 4, glow, 1);
-        wex.circ(fx, fy - 4, glow * 2 / 3, 4);
-    } else {
-        wex.circ(fx, fy - 4, 7, 1);
-    }
-
     wex.line(fx - 14, fy, fx + 14, fy - 6, 5);
     wex.line(fx - 14, fy - 6, fx + 14, fy, 6);
     wex.line(fx - 10, fy - 3, fx + 10, fy - 3, 5);
@@ -419,11 +411,12 @@ fn draw_fire() void {
     }
 
     var flick = tri(t, 20);
-    var h = 8 + fire / 5 + flick / 3;
-    wex.tri(fx - 11, fy - 4, fx + 11, fy - 4, fx, fy - 4 - h, 7);
-    wex.tri(fx - 8, fy - 5, fx + 8, fy - 5, fx, fy - 4 - h + 5, 9);
-    wex.tri(fx - 5, fy - 6, fx + 5, fy - 6, fx, fy - 4 - h + 9, 14);
-    wex.circ(fx, fy - 10, 2, 15);
+    var w = 6 + fire / 8 + flare / 2;
+    var h = 8 + fire / 3 + flick / 3 + flare / 2;
+    wex.tri(fx - w, fy - 4, fx + w, fy - 4, fx, fy - 4 - h, 7);
+    wex.tri(fx - w * 2 / 3, fy - 5, fx + w * 2 / 3, fy - 5, fx, fy - 4 - h + h / 4, 9);
+    wex.tri(fx - w / 3, fy - 6, fx + w / 3, fy - 6, fx, fy - 4 - h + h / 2, 14);
+    wex.circ(fx, fy - 8, 1 + fire / 40, 15);
 }
 
 fn draw_world() void {
@@ -553,6 +546,7 @@ export fn update() void {
             dawn = 0;
             blooms += 2;
             fire = 70;
+            score = 0;
             var i = 0;
             while (i < 5) {
                 embers[i].life = 0;
@@ -587,6 +581,7 @@ export fn update() void {
             out_t = 0;
             dawn = 0;
             fire = 50;
+            score = 0;
         }
     }
     if (flare > 0) {
