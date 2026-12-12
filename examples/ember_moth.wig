@@ -661,11 +661,8 @@ fn draw_dawn_sky() void {
     wex.rect(0, 150 - sky, 320, sky, 10);
     wex.rect(0, 150 - sky, 320, 6, 8);
 
-    var sy = 170 - p;
-
-    if (sy < 70) {
-        sy = 70;
-    }
+    // Keep the sun rising with the glow instead of parking it early.
+    var sy = 150 - sky * 2 / 3;
 
     var r = 10 + p / 8;
 
