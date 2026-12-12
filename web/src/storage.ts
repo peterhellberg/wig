@@ -17,6 +17,7 @@ const RESERVED = [
   "/call",
   "/WIG.md",
   "/bounce.wig",
+  "/ember_moth.wig",
   "/smoke.wig",
   "/tour.wig",
 ];
