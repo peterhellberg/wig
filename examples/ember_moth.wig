@@ -167,18 +167,18 @@ fn step_ember(i: i32) void {
         embers[i].life = 0;
     }
 
-    if (pulse_t > 0 and dist2(embers[i].x, embers[i].y, px, py) < 64 * 64) {
+    if (pulse_t > 0 and dist2(embers[i].x, embers[i].y, px, py) < 96 * 96) {
         if (embers[i].x < px) {
-            embers[i].x += 2;
+            embers[i].x += 3;
         }
         if (embers[i].x > px) {
-            embers[i].x -= 2;
+            embers[i].x -= 3;
         }
         if (embers[i].y < py) {
-            embers[i].y += 2;
+            embers[i].y += 3;
         }
         if (embers[i].y > py) {
-            embers[i].y -= 2;
+            embers[i].y -= 3;
         }
         embers[i].x = std.clamp(embers[i].x, 3, 316);
     }
