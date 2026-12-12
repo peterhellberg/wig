@@ -3,6 +3,7 @@ const Allocator = std.mem.Allocator;
 const common = @import("common.zig");
 const ast = @import("ast.zig");
 const wex_api = @import("wex_api.zig");
+const std_api = @import("std_api.zig");
 const wasm = @import("wasm.zig");
 
 const Ctx = common.Ctx;
@@ -27,6 +28,8 @@ const builtin_consts = wex_api.builtin_consts;
 const builtin = wex_api.builtin;
 const builtinConst = wex_api.builtinConst;
 const wexMember = wex_api.wexMember;
+const stdBuiltin = std_api.builtin;
+const stdMember = std_api.stdMember;
 
 const simpleOp = wasm.simpleOp;
 const labelDepth = wasm.labelDepth;
@@ -128,6 +131,12 @@ pub const Compiler = struct {
     }
 
     pub fn resolve(self: *Compiler, name: []const u8) !Symbol {
+        if (stdMember(name)) |member| {
+            if (stdBuiltin(member) != null) return self.fail("std.{s} is a function; call it", .{member});
+
+            return self.fail("unknown std member '{s}'", .{name});
+        }
+
         if (wexMember(name)) |member| {
             if (builtinConst(member)) |value| return .{ .kind = .constant, .typ = .i32, .value = value };
 
@@ -274,6 +283,12 @@ pub const Compiler = struct {
                 break :blk sym.typ;
             },
             .call => |call| blk: {
+                if (stdMember(call.name)) |member| {
+                    if (stdBuiltin(member)) |b| break :blk b.ret;
+
+                    return self.fail("unknown std function '{s}'", .{call.name});
+                }
+
                 if (wexMember(call.name)) |member| {
                     if (builtin(member)) |b| break :blk b.ret;
 
@@ -296,6 +311,18 @@ pub const Compiler = struct {
     }
 
     pub fn checkCall(self: *Compiler, call: anytype) !void {
+        if (stdMember(call.name)) |member| {
+            if (stdBuiltin(member)) |b| {
+                if (b.params.len != call.args.len) {
+                    return self.fail("{s} expects {d} argument(s), got {d}", .{ call.name, b.params.len, call.args.len });
+                }
+
+                return;
+            }
+
+            return self.fail("unknown std function '{s}'", .{call.name});
+        }
+
         if (wexMember(call.name)) |member| {
             if (builtin(member)) |b| {
                 if (b.params.len != call.args.len) {
@@ -514,6 +541,12 @@ pub const Compiler = struct {
                 try self.line("{s}", .{binOpWat(b.op)});
             },
             .call => |call| {
+                if (stdMember(call.name)) |member| {
+                    try self.checkCall(call);
+                    try self.emitStd(member, call.args);
+                    return;
+                }
+
                 try self.checkCall(call);
 
                 for (call.args) |arg| {
@@ -530,6 +563,86 @@ pub const Compiler = struct {
                 }
             },
         }
+    }
+
+    fn emitStd(self: *Compiler, member: []const u8, args: []*Expr) Error!void {
+        if (std.mem.eql(u8, member, "abs")) {
+            const v = try self.newTemp();
+
+            try self.emitExpr(args[0]);
+            try self.line("local.set {s}", .{v});
+
+            try self.line("local.get {s}", .{v});
+            try self.line("i32.const 0", .{});
+            try self.line("i32.lt_s", .{});
+            try self.line("if (result i32)", .{});
+            try self.line("i32.const 0", .{});
+            try self.line("local.get {s}", .{v});
+            try self.line("i32.sub", .{});
+            try self.line("else", .{});
+            try self.line("local.get {s}", .{v});
+            try self.line("end", .{});
+
+            return;
+        }
+
+        if (std.mem.eql(u8, member, "min") or std.mem.eql(u8, member, "max")) {
+            const a = try self.newTemp();
+            const b = try self.newTemp();
+
+            try self.emitExpr(args[0]);
+            try self.line("local.set {s}", .{a});
+            try self.emitExpr(args[1]);
+            try self.line("local.set {s}", .{b});
+
+            try self.line("local.get {s}", .{a});
+            try self.line("local.get {s}", .{b});
+
+            if (std.mem.eql(u8, member, "min")) {
+                try self.line("i32.lt_s", .{});
+            } else {
+                try self.line("i32.gt_s", .{});
+            }
+
+            try self.line("if (result i32)", .{});
+            try self.line("local.get {s}", .{a});
+            try self.line("else", .{});
+            try self.line("local.get {s}", .{b});
+            try self.line("end", .{});
+
+            return;
+        }
+
+        // clamp(v, lo, hi)
+        const v = try self.newTemp();
+        const lo = try self.newTemp();
+        const hi = try self.newTemp();
+
+        try self.emitExpr(args[0]);
+        try self.line("local.set {s}", .{v});
+        try self.emitExpr(args[1]);
+        try self.line("local.set {s}", .{lo});
+        try self.emitExpr(args[2]);
+        try self.line("local.set {s}", .{hi});
+
+        try self.line("local.get {s}", .{v});
+        try self.line("local.get {s}", .{lo});
+        try self.line("i32.lt_s", .{});
+        try self.line("if (result i32)", .{});
+        try self.line("local.get {s}", .{lo});
+        try self.line("else", .{});
+        try self.line("local.get {s}", .{v});
+        try self.line("end", .{});
+        try self.line("local.set {s}", .{v});
+
+        try self.line("local.get {s}", .{v});
+        try self.line("local.get {s}", .{hi});
+        try self.line("i32.gt_s", .{});
+        try self.line("if (result i32)", .{});
+        try self.line("local.get {s}", .{hi});
+        try self.line("else", .{});
+        try self.line("local.get {s}", .{v});
+        try self.line("end", .{});
     }
 
     pub fn emitBlock(self: *Compiler, block: Block, scoped: bool) !void {

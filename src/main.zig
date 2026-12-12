@@ -449,6 +449,20 @@ test "struct globals use field offsets" {
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "$gl_solo") == null);
 }
 
+test "std math helpers compile inline" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\export fn f(a: i32, b: i32) i32 {
+        \\    return std.abs(a) + std.min(a, b) + std.max(a, b) + std.clamp(a, 0, b);
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "$imp_") == null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "if (result i32)") != null);
+}
+
 test "editor completions match the wex API" {
     const alloc = std.testing.allocator;
     const vim_src = try std.Io.Dir.cwd().readFileAlloc(

@@ -23,7 +23,7 @@ const Program = ast.Program;
 const reserved = [_][]const u8{
     "const",  "var",   "fn",       "export", "extern", "if",  "else", "while",
     "return", "break", "continue", "true",   "false",  "and", "or",   "not",
-    "wex",    "struct",
+    "wex",    "std",   "struct",
 };
 
 fn isReserved(text: []const u8) bool {
@@ -555,12 +555,14 @@ pub const Parser = struct {
             return self.mkExpr(.{ .int = 0 });
         }
 
-        if (tok.kind == .ident and std.mem.eql(u8, tok.text, "wex")) {
+        if (tok.kind == .ident and (std.mem.eql(u8, tok.text, "wex") or std.mem.eql(u8, tok.text, "std"))) {
+            const namespace = tok.text;
+
             self.i += 1;
             _ = try self.expect(".");
 
             const member = try self.expectIdent();
-            const name = try std.fmt.allocPrint(self.ctx.alloc, "wex.{s}", .{member});
+            const name = try std.fmt.allocPrint(self.ctx.alloc, "{s}.{s}", .{ namespace, member });
 
             if (self.accept("(")) {
                 var args: std.ArrayList(*Expr) = .empty;
