@@ -406,6 +406,7 @@ pub const Parser = struct {
 
                     if (depth == 0) {
                         j += 1;
+
                         break;
                     }
                 }
@@ -536,6 +537,7 @@ pub const Parser = struct {
 
                 while (!self.at("}")) {
                     _ = try self.expect(".");
+
                     const fname = try self.expectIdent();
 
                     _ = try self.expect("=");
@@ -674,8 +676,11 @@ test "parses precedence and trailing commas" {
     defer arena.deinit();
 
     const alloc = arena.allocator();
+
     var ctx = Ctx{ .alloc = alloc, .path = "test.wig" };
+
     const lexer = @import("lexer.zig");
+
     var lex = lexer.Lexer{
         .ctx = &ctx,
         .src =
@@ -683,8 +688,11 @@ test "parses precedence and trailing commas" {
         \\export fn g() void { wex.blit(.{ 1, 2, }, 0, 0, 1, 1, 0); }
         ,
     };
+
     const toks = try lex.tokenize();
+
     var parser = Parser{ .ctx = &ctx, .toks = toks };
+
     const program = try parser.parseProgram();
 
     try std.testing.expectEqual(@as(usize, 2), program.len);
@@ -695,6 +703,7 @@ test "parses precedence and trailing commas" {
     switch (ret.*) {
         .binary => |b| {
             try std.testing.expectEqual(BinOp.add, b.op);
+
             switch (b.right.*) {
                 .binary => |r| try std.testing.expectEqual(BinOp.mul, r.op),
                 else => return error.TestUnexpectedResult,

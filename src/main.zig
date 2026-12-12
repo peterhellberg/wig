@@ -337,6 +337,7 @@ pub fn main(init: std.process.Init) void {
 
 fn compileForTest(alloc: Allocator, src: []const u8) !Compiled {
     var ctx = Ctx{ .alloc = alloc, .path = "test.wig" };
+
     return compileSource(&ctx, src);
 }
 
@@ -518,12 +519,14 @@ test "editor completions match the wex API" {
     for (builtins) |b| {
         const needle = try std.fmt.allocPrint(alloc, "'wex.{s}", .{b.name});
         defer alloc.free(needle);
+
         try std.testing.expect(std.mem.indexOf(u8, vim_src, needle) != null);
     }
 
     for (builtin_consts) |c| {
         const needle = try std.fmt.allocPrint(alloc, "'wex.{s}", .{c.name});
         defer alloc.free(needle);
+
         try std.testing.expect(std.mem.indexOf(u8, vim_src, needle) != null);
     }
 }

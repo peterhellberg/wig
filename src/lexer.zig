@@ -229,6 +229,7 @@ test "tokenizes comments, numbers, symbols and strings" {
     defer arena.deinit();
 
     const alloc = arena.allocator();
+
     var ctx = Ctx{ .alloc = alloc, .path = "test.wig" };
     var lex = Lexer{
         .ctx = &ctx,

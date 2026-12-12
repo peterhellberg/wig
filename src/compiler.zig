@@ -78,6 +78,7 @@ fn funcSigIndex(sigs: []const FuncSig, sig: FuncSig) ?u32 {
     for (sigs, 0..) |existing, idx| {
         if (existing.params == sig.params and existing.ret == sig.ret) return @intCast(idx);
     }
+
     return null;
 }
 
@@ -235,13 +236,17 @@ pub const Compiler = struct {
             .str => |s| .{ .data = s },
             .bytes => |items| blk: {
                 const data = try self.ctx.alloc.alloc(u8, items.len);
+
                 for (items, 0..) |item, idx| {
                     const value = try self.constEval(item);
+
                     if (value < 0 or value > 255) {
                         return self.fail("byte value {d} is outside 0..255", .{value});
                     }
+
                     data[idx] = @intCast(value);
                 }
+
                 break :blk .{ .data = data };
             },
             .ident => |name| blk: {
@@ -251,6 +256,7 @@ pub const Compiler = struct {
                         .int => {},
                     }
                 }
+
                 break :blk .{ .int = try self.constEval(expr) };
             },
             else => .{ .int = try self.constEval(expr) },
@@ -466,6 +472,7 @@ pub const Compiler = struct {
             for (info.fields) |f| {
                 if (std.mem.eql(u8, f.name, fi.name)) {
                     known = true;
+
                     break;
                 }
             }
@@ -482,6 +489,7 @@ pub const Compiler = struct {
                 const sym = try self.resolve(name);
 
                 if (sym.kind != .array or sym.struct_name == null) return self.fail("'{s}' is not a struct", .{name});
+
                 if (sym.len != 1) return self.fail("array '{s}' needs an index", .{name});
 
                 try self.line("i32.const {d}", .{sym.offset});
@@ -494,6 +502,7 @@ pub const Compiler = struct {
                 if (sym.kind != .array or sym.struct_name == null) return self.fail("'{s}' is not an array of structs", .{ix.base});
 
                 _ = try self.emitIndexAddress(sym, ix.index);
+
                 try self.line("i32.const {d}", .{try self.fieldOffset(sym.struct_name.?, field)});
                 try self.line("i32.add", .{});
             },
@@ -507,13 +516,17 @@ pub const Compiler = struct {
             .str => |bytes| try self.line("i32.const {d}", .{try self.internString(bytes)}),
             .bytes => |items| {
                 const data = try self.ctx.alloc.alloc(u8, items.len);
+
                 for (items, 0..) |item, idx| {
                     const value = try self.constEval(item);
+
                     if (value < 0 or value > 255) {
                         return self.fail("byte value {d} is outside 0..255", .{value});
                     }
+
                     data[idx] = @intCast(value);
                 }
+
                 try self.line("i32.const {d}", .{try self.internString(data)});
             },
             .ident => |name| try self.emitGet(try self.resolve(name)),
@@ -521,9 +534,11 @@ pub const Compiler = struct {
                 const base = try self.resolve(ix.base);
 
                 if (base.kind != .array) return self.fail("'{s}' is not an array", .{ix.base});
+
                 if (base.struct_name != null) return self.fail("'{s}' is an array of structs; use a field", .{ix.base});
 
                 _ = try self.emitIndexAddress(base, ix.index);
+
                 try self.line("i32.load", .{});
             },
             .field => |f| {
@@ -585,6 +600,7 @@ pub const Compiler = struct {
                 if (stdMember(call.name)) |member| {
                     try self.checkCall(call);
                     try self.emitStd(member, call.args);
+
                     return;
                 }
 
@@ -723,6 +739,7 @@ pub const Compiler = struct {
                     const sym = try self.resolve(name);
 
                     if (sym.kind == .constant) return self.fail("cannot assign to constant '{s}'", .{name});
+
                     if (sym.kind == .array) return self.fail("array '{s}' needs an index", .{name});
 
                     if (a.op == .set) {
@@ -734,6 +751,7 @@ pub const Compiler = struct {
                     }
 
                     try self.emitSet(sym);
+
                     return;
                 }
 
@@ -751,6 +769,7 @@ pub const Compiler = struct {
                     const sym = try self.resolve(a.target.base);
 
                     if (sym.kind != .array) return self.fail("'{s}' is not an array", .{a.target.base});
+
                     if (sym.struct_name != null) return self.fail("'{s}' is an array of structs; assign a field", .{a.target.base});
 
                     _ = try self.emitIndexAddress(sym, a.target.index.?);
@@ -914,6 +933,7 @@ pub const Compiler = struct {
                     if (self.structs.contains(s.name)) return self.fail("struct '{s}' is already declared", .{s.name});
 
                     const fields = try self.ctx.alloc.alloc(StructField, s.fields.len);
+
                     var seen = std.StringHashMap(void).init(self.ctx.alloc);
                     var offset: u32 = 0;
 
@@ -921,6 +941,7 @@ pub const Compiler = struct {
                         if (seen.contains(f.name)) return self.fail("struct '{s}' has duplicate field '{s}'", .{ s.name, f.name });
 
                         try seen.put(f.name, {});
+
                         fields[idx] = .{ .name = f.name, .offset = offset };
                         offset += 4;
                     }
@@ -1286,9 +1307,12 @@ pub const Compiler = struct {
             const sig = FuncSig{ .params = imp.params, .ret = imp.ret };
             const type_index = funcSigIndex(sigs.items, sig) orelse blk: {
                 const idx: u32 = @intCast(sigs.items.len);
+
                 try sigs.append(alloc, sig);
+
                 break :blk idx;
             };
+
             try type_of.append(alloc, type_index);
         }
 
@@ -1296,9 +1320,12 @@ pub const Compiler = struct {
             const sig = FuncSig{ .params = @intCast(fc.decl.params.len), .ret = fc.decl.ret };
             const type_index = funcSigIndex(sigs.items, sig) orelse blk: {
                 const idx: u32 = @intCast(sigs.items.len);
+
                 try sigs.append(alloc, sig);
+
                 break :blk idx;
             };
+
             try type_of.append(alloc, type_index);
         }
 
@@ -1478,6 +1505,7 @@ pub const Compiler = struct {
                 try payload.append(alloc, 0x0B);
                 try appendU32Leb(&payload, alloc, @intCast(d.bytes.len + @intFromBool(d.terminated)));
                 try payload.appendSlice(alloc, d.bytes);
+
                 if (d.terminated) try payload.append(alloc, 0);
             }
 
