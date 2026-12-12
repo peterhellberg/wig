@@ -393,6 +393,8 @@ std.min(a, b)
 std.max(a, b)
 std.clamp(v, lo, hi)
 std.mod(v, n)
+std.digits(n)
+std.digit(n, place)
 ```
 
 `std.clamp` returns `v` limited to the range `lo..hi` and requires `lo <= hi`.
@@ -400,8 +402,14 @@ std.mod(v, n)
 in `0..n-1` for `n > 0`), unlike `%` which takes the sign of the dividend. It
 requires a nonzero `n`.
 `std.abs` of the most negative `i32` returns that value unchanged, because its
-true magnitude does not fit in `i32`. The helpers are listed by `wig builtins`
-together with the wex API.
+true magnitude does not fit in `i32`.
+
+`std.digits` counts the decimal digits of the magnitude, so zero has one digit
+and the sign is never counted. `std.digit` returns the digit at `10^place` of the
+magnitude, or `0` when `place` is negative or past the most significant digit.
+For example, `std.digit(-1234, 1)` is `3`.
+
+The helpers are listed by `wig builtins` together with the wex API.
 
 ## 7. Scopes and name resolution
 
