@@ -202,20 +202,20 @@ fn spark(seed: i32) void {
     if (sy > 20) {
         wex.circ(sx, sy, 1, 6);
         wex.pset(sx, sy - 1, 2);
-    }
 
-    if (inv == 0 and dist2(sx, sy, px, py) < 64) {
-        inv = 40;
-        fire = std.clamp(fire - 4, 5, 100);
-        if (px < sx) {
-            pvx = -3;
-        } else {
-            pvx = 3;
-        }
-        if (py < sy) {
-            pvy = -3;
-        } else {
-            pvy = 3;
+        if (inv == 0 and dist2(sx, sy, px, py) < 64) {
+            inv = 40;
+            fire = std.clamp(fire - 4, 5, 100);
+            if (px < sx) {
+                pvx = -3;
+            } else {
+                pvx = 3;
+            }
+            if (py < sy) {
+                pvy = -3;
+            } else {
+                pvy = 3;
+            }
         }
     }
 }
