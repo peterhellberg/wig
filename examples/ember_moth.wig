@@ -654,8 +654,8 @@ fn draw_dawn_sky() void {
 
     var sky = p;
 
-    if (sky > 110) {
-        sky = 110;
+    if (sky > 150) {
+        sky = 150;
     }
 
     wex.rect(0, 150 - sky, 320, sky, 10);
@@ -686,7 +686,7 @@ fn draw_dawn_sky() void {
 
 fn draw_dawn_text() void {
     if (dawn_t > 60) {
-        shadow_text(labels.dawn, 136, 90);
+        wex.text(labels.dawn, 136, 90, 0);
     }
 }
 
