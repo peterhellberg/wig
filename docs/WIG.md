@@ -683,10 +683,13 @@ Create a starter cart:
 ```sh
 wig init mygame
 # writes mygame.wig
+
+wig init examples/mygame
+# creates examples/ and writes examples/mygame.wig
 ```
 
-Vim/Neovim syntax highlighting and completion for `wex.*` are provided by the
-runtime files under `editors/`. After `wex.`, `<Tab>` opens completion,
+Vim/Neovim syntax highlighting and completion for `wex.*` and `std.*` are
+provided by the runtime files under `editors/`. After `wex.` or `std.`, `<Tab>` opens completion,
 `<Tab>`/`<S-Tab>` move through the list and `<CR>` accepts. The editor files
 also map `§` to show the signature under the cursor.
 
