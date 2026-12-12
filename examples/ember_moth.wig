@@ -73,6 +73,17 @@ const Ember = struct {
 
 var embers: [5]Ember;
 
+// String literals are i32 addresses, so they can live in struct fields and be
+// passed to wex.text through a helper.
+const Labels = struct {
+    hint: i32,
+    out: i32,
+    dim: i32,
+    dawn: i32,
+};
+
+var labels: Labels;
+
 // ---- helpers -------------------------------------------------------------
 
 fn hash(n: i32) i32 {
@@ -197,8 +208,14 @@ fn draw_ember(i: i32) void {
 // Sparks need no stored state: their position is a function of time and seed.
 
 fn spark(seed: i32) void {
-    var sy = 150 - ((t * 2 + seed * 53) % 132);
-    var sx = 160 + tri(t + seed * 31, 90) - 45;
+    var rise = (t * 2 + seed * 53) % 132;
+    var sy = 150 - rise;
+    var spread = rise;
+    if (spread > 120) {
+        spread = 120;
+    }
+    // Start at the fire and fan out as the ash rises.
+    var sx = 160 + (tri(t + seed * 31, 90) - 45) * spread / 120;
 
     if (sy > 20) {
         wex.circ(sx, sy, 1, 3);
@@ -361,8 +378,7 @@ fn draw_sky() void {
 fn draw_horizon() void {
     wex.tri(0, 150, 90, 108, 180, 150, 1);
     wex.tri(120, 150, 220, 116, 320, 150, 1);
-    wex.rect(0, 150, 320, 30, 1);
-    wex.rect(0, 150, 320, 14, 12);
+    wex.rect(0, 150, 320, 30, 12);
     wex.rect(0, 150, 320, 2, 13);
 
     var g = 0;
@@ -391,7 +407,7 @@ fn draw_garden() void {
         if (i % 3 == 2) {
             c = 13;
         }
-        wex.line(bx, by, bx, by - 9, 12);
+        wex.line(bx, by, bx, by - 9, 13);
         wex.circ(bx, by - 10, 2, c);
         wex.pset(bx, by - 10, 15);
         i += 1;
@@ -446,6 +462,11 @@ fn draw_world() void {
     }
 }
 
+fn shadow_text(s: i32, x: i32, y: i32) void {
+    wex.text(s, x + 1, y + 1, 0);
+    wex.text(s, x, y, 15);
+}
+
 fn draw_digit(d: i32, x: i32, y: i32, c: i32) void {
     if (d == 0) {
         wex.text("0", x, y, c);
@@ -497,11 +518,11 @@ fn draw_hud() void {
     draw_number(score, 312 - std.digits(score) * 8, 5, 14);
 
     if (t < 300) {
-        wex.text("ARROWS / MOUSE   Z FLAP   X GLOW", 20, 168, 13);
+        shadow_text(labels.hint, 20, 168);
     } else if (fire <= 0) {
-        wex.text("THE FIRE WENT OUT - CATCH AN EMBER", 20, 168, 10);
+        shadow_text(labels.out, 20, 168);
     } else if (fire < 25) {
-        wex.text("THE FIRE GROWS DIM", 88, 168, 10);
+        shadow_text(labels.dim, 88, 168);
     }
 }
 
@@ -538,7 +559,7 @@ fn draw_dawn_sky() void {
 
 fn draw_dawn_text() void {
     if (dawn_t > 60) {
-        wex.text("DAWN", 136, 90, 15);
+        shadow_text(labels.dawn, 136, 90);
     }
 }
 
@@ -546,6 +567,11 @@ fn draw_dawn_text() void {
 
 export fn boot() void {
     set_palette();
+
+    labels.hint = "ARROWS / MOUSE   Z FLAP   X GLOW";
+    labels.out = "THE FIRE WENT OUT - CATCH AN EMBER";
+    labels.dim = "THE FIRE GROWS DIM";
+    labels.dawn = "DAWN";
 }
 
 export fn update() void {
