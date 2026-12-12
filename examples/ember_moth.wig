@@ -666,19 +666,20 @@ fn draw_dawn_sky() void {
 
     var r = 10 + p / 8;
 
-    wex.circ(160, sy, r, 14);
-    wex.circ(160, sy, r - 3, 15);
+    wex.circ(160, sy, r, 9);
+    wex.circ(160, sy, r - 2, 14);
+    wex.circ(160, sy, r - 5, 15);
 
     var len = 6 + p / 12;
 
-    wex.line(160, sy, 160 + len, sy, 11);
-    wex.line(160, sy, 160 - len, sy, 11);
-    wex.line(160, sy, 160, sy + len, 11);
-    wex.line(160, sy, 160, sy - len, 11);
-    wex.line(160, sy, 160 + len, sy + len, 11);
-    wex.line(160, sy, 160 - len, sy + len, 11);
-    wex.line(160, sy, 160 + len, sy - len, 11);
-    wex.line(160, sy, 160 - len, sy - len, 11);
+    wex.line(160, sy, 160 + len, sy, 7);
+    wex.line(160, sy, 160 - len, sy, 7);
+    wex.line(160, sy, 160, sy + len, 7);
+    wex.line(160, sy, 160, sy - len, 7);
+    wex.line(160, sy, 160 + len, sy + len, 7);
+    wex.line(160, sy, 160 - len, sy + len, 7);
+    wex.line(160, sy, 160 + len, sy - len, 7);
+    wex.line(160, sy, 160 - len, sy - len, 7);
 }
 
 fn draw_dawn_text() void {
