@@ -210,6 +210,20 @@ pub const Compiler = struct {
             },
             .binary => |b| blk: {
                 const a = try self.constEval(b.left);
+
+                // Match runtime short-circuiting, so 0 and (1 / 0) is 0.
+                if (b.op == .and_) {
+                    if (a == 0) break :blk 0;
+
+                    break :blk if ((try self.constEval(b.right)) != 0) 1 else 0;
+                }
+
+                if (b.op == .or_) {
+                    if (a != 0) break :blk 1;
+
+                    break :blk if ((try self.constEval(b.right)) != 0) 1 else 0;
+                }
+
                 const c = try self.constEval(b.right);
 
                 break :blk switch (b.op) {
@@ -224,8 +238,7 @@ pub const Compiler = struct {
                     .le => if (a <= c) 1 else 0,
                     .gt => if (a > c) 1 else 0,
                     .ge => if (a >= c) 1 else 0,
-                    .and_ => if (a != 0 and c != 0) 1 else 0,
-                    .or_ => if (a != 0 or c != 0) 1 else 0,
+                    .and_, .or_ => unreachable,
                 };
             },
             else => self.fail("expected a constant expression", .{}),
@@ -403,6 +416,8 @@ pub const Compiler = struct {
     // Leaves the element address on the stack and returns the index temp,
     // so compound assignments can read and write the same element.
     fn emitIndexAddress(self: *Compiler, base: Symbol, index: *Expr) Error![]const u8 {
+        if (!base.is_array) return self.fail("cannot index a non-array value", .{});
+
         const idx = try self.newTemp();
 
         try self.requireI32(index, "array index");
@@ -551,9 +566,21 @@ pub const Compiler = struct {
                 switch (u.op) {
                     .neg => {
                         try self.requireI32(u.expr, "unary '-' operand");
-                        try self.line("i32.const 0", .{});
-                        try self.emitExpr(u.expr);
-                        try self.line("i32.sub", .{});
+
+                        // Fold integer literals so -2147483648 can be written
+                        // even though 2147483648 alone does not fit in i32.
+                        switch (u.expr.*) {
+                            .int => |v| {
+                                const value = std.math.cast(i32, -v) orelse return self.fail("integer {d} does not fit in i32", .{-v});
+
+                                try self.line("i32.const {d}", .{value});
+                            },
+                            else => {
+                                try self.line("i32.const 0", .{});
+                                try self.emitExpr(u.expr);
+                                try self.line("i32.sub", .{});
+                            },
+                        }
                     },
                     .not => {
                         try self.requireI32(u.expr, "unary '!' operand");
@@ -797,6 +824,11 @@ pub const Compiler = struct {
             try self.line("local.get {s}", .{p});
             try self.line("i32.const 0", .{});
             try self.line("i32.le_s", .{});
+            try self.line("br_if {s}", .{brk});
+
+            // Once the value is zero, every higher place is zero too.
+            try self.line("local.get {s}", .{v});
+            try self.line("i32.eqz", .{});
             try self.line("br_if {s}", .{brk});
 
             try self.line("local.get {s}", .{v});
@@ -1234,6 +1266,14 @@ pub const Compiler = struct {
             switch (item.*) {
                 .func => |f| if (!f.extern_) try self.emitFunction(f),
                 else => {},
+            }
+        }
+
+        if (self.next_data > 0) {
+            for (self.func_codes.items) |fc| {
+                if (fc.decl.exported and std.mem.eql(u8, fc.decl.name, "memory")) {
+                    return self.fail("function 'memory' conflicts with the exported memory", .{});
+                }
             }
         }
 

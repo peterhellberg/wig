@@ -90,7 +90,19 @@ pub const Lexer = struct {
 
                     if (digit == null) break;
 
-                    value = value * base + digit.?;
+                    const mul, const mul_overflow = @mulWithOverflow(value, @as(i64, base));
+
+                    if (mul_overflow != 0) {
+                        return self.ctx.fail(.{ .kind = .int, .text = "", .line = start_line, .col = start_col }, "integer literal is too large", .{});
+                    }
+
+                    const sum, const add_overflow = @addWithOverflow(mul, @as(i64, digit.?));
+
+                    if (add_overflow != 0) {
+                        return self.ctx.fail(.{ .kind = .int, .text = "", .line = start_line, .col = start_col }, "integer literal is too large", .{});
+                    }
+
+                    value = sum;
                     digits += 1;
                     j += 1;
                 }

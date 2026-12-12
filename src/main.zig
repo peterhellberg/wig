@@ -500,6 +500,22 @@ test "struct globals use field offsets" {
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "$gl_solo") == null);
 }
 
+test "i32 literal and constant edge cases" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\var x: void = 3;
+        \\const A = 0 and (1 / 0);
+        \\const B = 1 or (1 / 0);
+        \\export fn f() i32 {
+        \\    return x + A + B + -2147483648;
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.const -2147483648") != null);
+}
+
 test "std math helpers compile inline" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

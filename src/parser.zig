@@ -186,8 +186,8 @@ pub const Parser = struct {
                     if (isTypeName(tok.text)) {
                         const typ = try self.parseType();
 
-                        if (typ == .void) {
-                            return self.ctx.fail(tok, "global type cannot be void", .{});
+                        if (typ == .void and array_len != null) {
+                            return self.ctx.fail(tok, "array element type cannot be void", .{});
                         }
                     } else if (isReserved(tok.text)) {
                         return self.ctx.fail(tok, "expected a type", .{});
