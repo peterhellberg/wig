@@ -638,14 +638,14 @@ fn draw_dawn_sky() void {
         return;
     }
 
-    var sky = p / 3;
+    var sky = p;
 
-    if (sky > 60) {
-        sky = 60;
+    if (sky > 110) {
+        sky = 110;
     }
 
-    wex.rect(0, 0, 320, sky, 10);
-    wex.rect(0, sky, 320, 6, 8);
+    wex.rect(0, 150 - sky, 320, sky, 10);
+    wex.rect(0, 150 - sky, 320, 6, 8);
 
     var sy = 170 - p;
 
