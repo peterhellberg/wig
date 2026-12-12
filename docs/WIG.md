@@ -117,11 +117,20 @@ memory or globals.
 ```wig
 var score: i32 = 0;
 var timer;
+var embers: [5]i32;
 ```
 
 Globals are mutable `i32` values. Their initializer must be a constant
 expression. If omitted, the initial value is zero. Global variables live for the
 whole lifetime of the cart.
+
+A global may also be a fixed-size array of `i32`, written `[N]i32` where `N` is
+a constant expression. Array elements are indexed with `a[i]` (also valid as an
+assignment target) and start at zero. The index is checked at runtime: a
+negative index or one past the end traps. Array globals live in the cart's
+linear memory, and the array length must be between 1 and 16384. Array
+initializers, array locals, and arrays in parameters or return values are not
+supported yet.
 
 ### 4.3 Functions
 
@@ -402,7 +411,8 @@ program     = { item } EOF ;
 item        = const_decl | global_var | function ;
 
 const_decl  = "const" IDENT [ ":" type ] "=" expr ";" ;
-global_var  = "var" IDENT [ ":" type ] [ "=" expr ] ";" ;
+global_var  = "var" IDENT [ ":" global_type ] [ "=" expr ] ";" ;
+global_type = type | "[" expr "]" type ;
 
 function    = [ "export" ] "fn" IDENT "(" [ params ] ")" [ result ] block
             | "extern" "fn" IDENT "(" [ params ] ")" [ result ] ";" ;
@@ -431,7 +441,7 @@ if_statement = "if" expr block [ "else" ( if_statement | block ) ] ;
 while_statement = "while" expr block ;
 return_statement = "return" [ expr ] ";" ;
 
-assignment  = IDENT ( "=" | "+=" | "-=" | "*=" | "/=" ) expr ";" ;
+assignment  = IDENT [ "[" expr "]" ] ( "=" | "+=" | "-=" | "*=" | "/=" ) expr ";" ;
 expr_statement = expr ";" ;
 
 expr        = or_expr ;
@@ -449,7 +459,7 @@ primary     = INT
             | "true"
             | "false"
             | wex_access
-            | IDENT [ "(" [ expr { "," expr } ] ")" ]
+            | IDENT [ "[" expr "]" | "(" [ expr { "," expr } ] ")" ]
             | "(" expr ")" ;
 
 bytes_literal = "." "{" [ expr { "," expr } [ "," ] ] "}" ;
@@ -596,7 +606,7 @@ Wig intentionally has no:
 
 - floating-point values
 - structs, enums, unions or user-defined types
-- arrays, slices or general pointers
+- slices or general pointers; arrays are limited to fixed-size `i32` globals
 - string variables or string operations beyond literals
 - `for`, `switch`, `match`, `defer`, `comptime`, exceptions or generics
 - bitwise operators or shifts
