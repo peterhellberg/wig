@@ -461,8 +461,11 @@ fn draw_fire() void {
     var fy = 150;
 
     wex.line(fx - 14, fy, fx + 14, fy - 6, 5);
+    wex.line(fx - 14, fy + 1, fx + 14, fy - 5, 5);
     wex.line(fx - 14, fy - 6, fx + 14, fy, 6);
+    wex.line(fx - 14, fy - 5, fx + 14, fy + 1, 6);
     wex.line(fx - 10, fy - 3, fx + 10, fy - 3, 5);
+    wex.line(fx - 10, fy - 2, fx + 10, fy - 2, 5);
 
     if (fire <= 0) {
         wex.pset(fx, fy - 8, 7);
