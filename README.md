@@ -3,8 +3,9 @@
 **A small, Zig-like language for wex carts.**
 
 Wig compiles `.wig` source directly to WebAssembly. It is intentionally
-minimal: i32 values, functions, globals, locals, control flow and the built-in
-wex host API. There are no structs, arrays, pointers or user-defined types.
+minimal: i32 values, functions, globals, locals, control flow, fixed-size global
+arrays and structs, and the built-in wex host API. There are no pointers,
+slices or first-class aggregate values.
 
 > [!NOTE]
 > Wig emits WebAssembly itself. `wat2wasm` is not required; 
@@ -125,11 +126,14 @@ Supported features include:
 - `if`/`else`, `while`, `break`, `continue`, `return`
 - arithmetic, comparisons, short-circuiting `and`/`or`
 - string and byte literals (`"..."` and `.{ ... }`) stored in linear memory
-- the `wex` namespace for the host API
+- fixed-size global arrays (`[N]i32`) and `i32`-field structs
+- the `wex` namespace for the host API and `std` math helpers
 
 > [!NOTE]
-> Wig has no structs, arrays, pointers or user-defined types. 
-> Every value is an `i32`, or `void` for a function result.
+> Aggregate support is limited: fixed-size `i32` arrays and `i32`-field structs
+> as globals only. There are no pointers, slices, array locals, or struct values
+> in parameters or returns. Every runtime value is an `i32`, or `void` for a
+> function result.
 
 ### wex API
 

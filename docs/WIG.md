@@ -138,8 +138,7 @@ var speeds: [4]i32 = .{ 1, 2, 3, 5 };
 var grid: [64]i32;
 ```
 
-Array locals, arrays in parameters or return values, and struct initializers
-are not supported yet.
+Array locals and arrays in parameters or return values are not supported yet.
 
 ### 4.3 Structs
 
@@ -455,13 +454,15 @@ wex function and constant.
 
 ## 9. Memory and strings
 
-A Wig module gets one 64 KiB WebAssembly memory page when it contains at least
-one string or byte literal. Data is placed starting at offset `0`, each entry
-followed by a NUL terminator, and identical data is deduplicated. The total
-data must fit within 64 KiB.
+A Wig module gets one 64 KiB WebAssembly memory page when it uses linear
+memory: strings, byte literals, arrays or structs. String and byte-literal data
+starts at offset `0` and is NUL-terminated; identical entries are deduplicated.
+Global array and struct storage is reserved in the same memory. The total must
+fit within 64 KiB.
 
-There are no arrays, pointers or memory load/store instructions in the language
-itself. String and byte literals are the only ways to obtain a memory address.
+There are no slices, general pointers or array locals in the language itself.
+String and byte literals are the only expressions that evaluate to a memory
+address; arrays and structs are accessed by name and index.
 
 ## 10. Complete grammar
 
