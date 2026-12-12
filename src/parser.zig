@@ -125,38 +125,45 @@ pub const Parser = struct {
             if (self.accept("const")) {
                 const name = try self.expectIdent();
 
-                if (self.accept(":")) _ = try self.parseType();
+                var typed = false;
+
+                if (self.accept(":")) {
+                    _ = try self.parseType();
+                    typed = true;
+                }
 
                 _ = try self.expect("=");
 
-                const expr = try self.parseExpr();
+                if (!typed and self.accept("struct")) {
+                    _ = try self.expect("{");
 
-                _ = try self.expect(";");
-                try items.append(self.ctx.alloc, .{ .const_decl = .{ .name = name, .expr = expr } });
-            } else if (self.accept("struct")) {
-                const name = try self.expectIdent();
+                    var fields: std.ArrayList(ast.StructField) = .empty;
 
-                _ = try self.expect("{");
+                    while (!self.at("}")) {
+                        const fname = try self.expectIdent();
 
-                var fields: std.ArrayList(ast.StructField) = .empty;
+                        _ = try self.expect(":");
 
-                while (!self.at("}")) {
-                    const fname = try self.expectIdent();
+                        const ftype = try self.parseType();
 
-                    _ = try self.expect(":");
+                        if (ftype == .void) {
+                            return self.ctx.fail(self.peek(0), "struct field cannot be void", .{});
+                        }
 
-                    const ftype = try self.parseType();
+                        try fields.append(self.ctx.alloc, .{ .name = fname, .typ = ftype });
 
-                    if (ftype == .void) {
-                        return self.ctx.fail(self.peek(0), "struct field cannot be void", .{});
+                        if (!self.accept(",")) break;
                     }
 
+                    _ = try self.expect("}");
                     _ = try self.expect(";");
-                    try fields.append(self.ctx.alloc, .{ .name = fname, .typ = ftype });
-                }
+                    try items.append(self.ctx.alloc, .{ .struct_decl = .{ .name = name, .fields = try fields.toOwnedSlice(self.ctx.alloc) } });
+                } else {
+                    const expr = try self.parseExpr();
 
-                _ = try self.expect("}");
-                try items.append(self.ctx.alloc, .{ .struct_decl = .{ .name = name, .fields = try fields.toOwnedSlice(self.ctx.alloc) } });
+                    _ = try self.expect(";");
+                    try items.append(self.ctx.alloc, .{ .const_decl = .{ .name = name, .expr = expr } });
+                }
             } else if (self.accept("var")) {
                 const name = try self.expectIdent();
 
@@ -220,20 +227,18 @@ pub const Parser = struct {
 
         var params: std.ArrayList(Param) = .empty;
 
-        if (!self.at(")")) {
-            while (true) {
-                const pname = try self.expectIdent();
+        while (!self.at(")")) {
+            const pname = try self.expectIdent();
 
-                _ = try self.expect(":");
+            _ = try self.expect(":");
 
-                const ptype = try self.parseType();
+            const ptype = try self.parseType();
 
-                if (ptype == .void) return self.ctx.fail(self.peek(0), "parameter cannot be void", .{});
+            if (ptype == .void) return self.ctx.fail(self.peek(0), "parameter cannot be void", .{});
 
-                try params.append(self.ctx.alloc, .{ .name = pname, .typ = ptype });
+            try params.append(self.ctx.alloc, .{ .name = pname, .typ = ptype });
 
-                if (!self.accept(",")) break;
-            }
+            if (!self.accept(",")) break;
         }
 
         _ = try self.expect(")");
@@ -526,6 +531,27 @@ pub const Parser = struct {
         if (self.at(".") and std.mem.eql(u8, self.peek(1).text, "{")) {
             self.i += 2;
 
+            if (self.at(".") and self.peek(1).kind == .ident and std.mem.eql(u8, self.peek(2).text, "=")) {
+                var fields: std.ArrayList(ast.FieldInit) = .empty;
+
+                while (!self.at("}")) {
+                    _ = try self.expect(".");
+                    const fname = try self.expectIdent();
+
+                    _ = try self.expect("=");
+
+                    const value = try self.parseExpr();
+
+                    try fields.append(self.ctx.alloc, .{ .name = fname, .value = value });
+
+                    if (!self.accept(",")) break;
+                }
+
+                _ = try self.expect("}");
+
+                return self.mkExpr(.{ .struct_init = try fields.toOwnedSlice(self.ctx.alloc) });
+            }
+
             var items: std.ArrayList(*Expr) = .empty;
 
             if (!self.at("}")) {
@@ -567,12 +593,10 @@ pub const Parser = struct {
             if (self.accept("(")) {
                 var args: std.ArrayList(*Expr) = .empty;
 
-                if (!self.at(")")) {
-                    while (true) {
-                        try args.append(self.ctx.alloc, try self.parseExpr());
+                while (!self.at(")")) {
+                    try args.append(self.ctx.alloc, try self.parseExpr());
 
-                        if (!self.accept(",")) break;
-                    }
+                    if (!self.accept(",")) break;
                 }
 
                 _ = try self.expect(")");
@@ -589,12 +613,10 @@ pub const Parser = struct {
             if (self.accept("(")) {
                 var args: std.ArrayList(*Expr) = .empty;
 
-                if (!self.at(")")) {
-                    while (true) {
-                        try args.append(self.ctx.alloc, try self.parseExpr());
+                while (!self.at(")")) {
+                    try args.append(self.ctx.alloc, try self.parseExpr());
 
-                        if (!self.accept(",")) break;
-                    }
+                    if (!self.accept(",")) break;
                 }
 
                 _ = try self.expect(")");

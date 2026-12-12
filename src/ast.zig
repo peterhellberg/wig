@@ -10,10 +10,13 @@ pub const BinOp = enum { add, sub, mul, div, mod, eq, ne, lt, le, gt, ge, and_, 
 
 pub const AssignOp = enum { set, add, sub, mul, div };
 
+pub const FieldInit = struct { name: []const u8, value: *Expr };
+
 pub const Expr = union(enum) {
     int: i64,
     str: []const u8,
     bytes: []*Expr,
+    struct_init: []FieldInit,
     ident: []const u8,
     index: struct { base: []const u8, index: *Expr },
     field: struct { base: *Expr, name: []const u8 },

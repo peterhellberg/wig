@@ -274,6 +274,7 @@ pub const Compiler = struct {
 
     pub fn exprType(self: *Compiler, expr: *Expr) !Type {
         return switch (expr.*) {
+            .struct_init => return self.fail("struct initializers are not supported yet", .{}),
             .int, .str, .bytes, .index, .field, .unary, .binary => .i32,
             .ident => |name| blk: {
                 const sym = try self.resolve(name);
@@ -434,6 +435,45 @@ pub const Compiler = struct {
         return self.fail("struct '{s}' has no field '{s}'", .{ struct_name, field });
     }
 
+    fn writeStruct(self: *Compiler, data: []u8, at: usize, info: StructInfo, expr: *Expr) Error!void {
+        const fields = switch (expr.*) {
+            .struct_init => |fields| fields,
+            else => return self.fail("expected a struct initializer .{{ .field = value }}", .{}),
+        };
+
+        for (info.fields) |f| {
+            var found = false;
+
+            for (fields) |fi| {
+                if (!std.mem.eql(u8, fi.name, f.name)) continue;
+
+                if (found) return self.fail("duplicate field '{s}'", .{f.name});
+
+                found = true;
+
+                const value = try self.constEval(fi.value);
+                const v32 = std.math.cast(i32, value) orelse return self.fail("field '{s}' does not fit in i32", .{f.name});
+
+                writeI32(data, at + @as(usize, f.offset), v32);
+            }
+
+            if (!found) return self.fail("missing field '{s}'", .{f.name});
+        }
+
+        for (fields) |fi| {
+            var known = false;
+
+            for (info.fields) |f| {
+                if (std.mem.eql(u8, f.name, fi.name)) {
+                    known = true;
+                    break;
+                }
+            }
+
+            if (!known) return self.fail("unknown field '{s}'", .{fi.name});
+        }
+    }
+
     // Leaves the address of `base.field` on the stack. `base` is either a
     // struct global or an indexed element of an array of structs.
     fn emitFieldAddress(self: *Compiler, base: *Expr, field: []const u8) Error!void {
@@ -490,6 +530,7 @@ pub const Compiler = struct {
                 try self.emitFieldAddress(f.base, f.name);
                 try self.line("i32.load", .{});
             },
+            .struct_init => return self.fail("struct initializers are not supported yet", .{}),
             .unary => |u| {
                 switch (u.op) {
                     .neg => {
@@ -945,31 +986,48 @@ pub const Compiler = struct {
                         try self.globals.put(g.name, .{ .kind = .array, .offset = offset, .len = len, .elem_size = elem_size, .struct_name = struct_name });
 
                         if (g.init) |initializer| {
-                            if (struct_name != null) return self.fail("struct initializers are not supported yet", .{});
+                            const data = try self.ctx.alloc.alloc(u8, bytes);
 
-                            switch (initializer.*) {
-                                .bytes => |items| {
-                                    if (items.len != @as(usize, len)) {
-                                        return self.fail("array initializer needs {d} element(s), got {d}", .{ len, items.len });
+                            @memset(data, 0);
+
+                            if (struct_name) |sname| {
+                                const info = self.structs.get(sname).?;
+
+                                if (g.array_len == null) {
+                                    try self.writeStruct(data, 0, info, initializer);
+                                } else {
+                                    switch (initializer.*) {
+                                        .bytes => |items| {
+                                            if (items.len != @as(usize, len)) {
+                                                return self.fail("array initializer needs {d} element(s), got {d}", .{ len, items.len });
+                                            }
+
+                                            for (items, 0..) |element, idx| {
+                                                try self.writeStruct(data, idx * @as(usize, elem_size), info, element);
+                                            }
+                                        },
+                                        else => return self.fail("array of structs needs .{{ .{{ ... }}, ... }}", .{}),
                                     }
+                                }
+                            } else {
+                                switch (initializer.*) {
+                                    .bytes => |items| {
+                                        if (items.len != @as(usize, len)) {
+                                            return self.fail("array initializer needs {d} element(s), got {d}", .{ len, items.len });
+                                        }
 
-                                    const data = try self.ctx.alloc.alloc(u8, bytes);
+                                        for (items, 0..) |element, idx| {
+                                            const value = try self.constEval(element);
+                                            const v32 = std.math.cast(i32, value) orelse return self.fail("array element {d} does not fit in i32", .{value});
 
-                                    for (items, 0..) |element, idx| {
-                                        const value = try self.constEval(element);
-                                        const v32 = std.math.cast(i32, value) orelse return self.fail("array element {d} does not fit in i32", .{value});
-                                        const u: u32 = @bitCast(v32);
-
-                                        data[idx * 4] = @intCast(u & 0xFF);
-                                        data[idx * 4 + 1] = @intCast((u >> 8) & 0xFF);
-                                        data[idx * 4 + 2] = @intCast((u >> 16) & 0xFF);
-                                        data[idx * 4 + 3] = @intCast((u >> 24) & 0xFF);
-                                    }
-
-                                    try self.data.append(self.ctx.alloc, .{ .offset = offset, .bytes = data, .terminated = false });
-                                },
-                                else => return self.fail("array initializer must be .{{ ... }}", .{}),
+                                            writeI32(data, idx * 4, v32);
+                                        }
+                                    },
+                                    else => return self.fail("array initializer must be .{{ ... }}", .{}),
+                                }
                             }
+
+                            try self.data.append(self.ctx.alloc, .{ .offset = offset, .bytes = data, .terminated = false });
                         }
                     } else {
                         const value: i64 = if (g.init) |initializer| try self.constEval(initializer) else 0;
@@ -1429,6 +1487,15 @@ pub const Compiler = struct {
         return module.toOwnedSlice(alloc);
     }
 };
+
+fn writeI32(data: []u8, at: usize, value: i32) void {
+    const u: u32 = @bitCast(value);
+
+    data[at] = @intCast(u & 0xFF);
+    data[at + 1] = @intCast((u >> 8) & 0xFF);
+    data[at + 2] = @intCast((u >> 16) & 0xFF);
+    data[at + 3] = @intCast((u >> 24) & 0xFF);
+}
 
 fn assignOpWat(op: AssignOp) []const u8 {
     return switch (op) {

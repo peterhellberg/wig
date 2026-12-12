@@ -448,7 +448,10 @@ test "struct globals use field offsets" {
     defer arena.deinit();
 
     const out = try compileForTest(arena.allocator(),
-        \\struct Ember { x: i32; y: i32; }
+        \\const Ember = struct {
+        \\    x: i32,
+        \\    y: i32,
+        \\};
         \\var embers: [2]Ember;
         \\var solo: Ember;
         \\export fn f(i: i32) i32 {
@@ -477,6 +480,29 @@ test "std math helpers compile inline" {
 
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "$imp_") == null);
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "if (result i32)") != null);
+}
+
+test "struct initializers write field data" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\const Ember = struct {
+        \\    x: i32,
+        \\    y: i32,
+        \\};
+        \\var solo: Ember = .{ .x = 1, .y = 2, };
+        \\var pool: [2]Ember = .{
+        \\    .{ .x = 3, .y = 4, },
+        \\    .{ .x = 5, .y = 6, },
+        \\};
+        \\export fn f(i: i32) i32 {
+        \\    return solo.x + solo.y + pool[i].x + pool[i].y;
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 0) \"\\01\\00\\00\\00\\02\\00\\00\\00\")") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 8) \"\\03\\00\\00\\00\\04\\00\\00\\00\\05\\00\\00\\00\\06\\00\\00\\00\")") != null);
 }
 
 test "editor completions match the wex API" {
