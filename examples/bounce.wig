@@ -76,9 +76,11 @@ export fn update() void {
 
     if (wex.btnp(wex.Z) != 0) {
         palette += 1;
+
         if (palette > 2) {
             palette = 0;
         }
+
         set_palette(palette);
     }
 
