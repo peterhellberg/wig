@@ -392,9 +392,12 @@ std.abs(x)
 std.min(a, b)
 std.max(a, b)
 std.clamp(v, lo, hi)
+std.mod(v, n)
 ```
 
 `std.clamp` returns `v` limited to the range `lo..hi` and requires `lo <= hi`.
+`std.mod` is the mathematical modulo: for `n > 0` the result is in `0..n-1`,
+unlike `%` which takes the sign of the dividend. It requires a nonzero `n`.
 `std.abs` of the most negative `i32` returns that value unchanged, because its
 true magnitude does not fit in `i32`. The helpers are listed by `wig builtins`
 together with the wex API.
