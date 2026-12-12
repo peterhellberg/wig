@@ -132,7 +132,34 @@ linear memory, and the array length must be between 1 and 16384. Array
 initializers, array locals, and arrays in parameters or return values are not
 supported yet.
 
-### 4.3 Functions
+### 4.3 Structs
+
+A struct is a named group of `i32` fields:
+
+```wig
+struct Ember {
+    x: i32;
+    y: i32;
+    life: i32;
+}
+
+var embers: [5]Ember;
+var solo: Ember;
+```
+
+Struct globals and arrays of structs live in linear memory and start at zero.
+Fields are read and written with `.`:
+
+```wig
+embers[0].x = 40;
+embers[0].life += 1;
+solo.y = embers[0].x;
+```
+
+Structs are storage only for now: they cannot be locals, parameters or return
+values, and every field is `i32`.
+
+### 4.4 Functions
 
 ```wig
 fn add(a: i32, b: i32) i32 {
@@ -159,7 +186,7 @@ export fn boot() void { }
 export fn update() void { }
 ```
 
-### 4.4 External functions
+### 4.5 External functions
 
 ```wig
 extern fn tone(freq: i32, duration: i32, volume: i32, flags: i32) void;
@@ -408,11 +435,13 @@ EBNF notation: `{ x }` means zero or more repetitions, `[ x ]` means optional,
 
 ```ebnf
 program     = { item } EOF ;
-item        = const_decl | global_var | function ;
+item        = const_decl | struct_decl | global_var | function ;
 
 const_decl  = "const" IDENT [ ":" type ] "=" expr ";" ;
+struct_decl = "struct" IDENT "{" { IDENT ":" type ";" } "}" ;
 global_var  = "var" IDENT [ ":" global_type ] [ "=" expr ] ";" ;
-global_type = type | "[" expr "]" type ;
+global_type = value_type | "[" expr "]" value_type ;
+value_type  = type | IDENT ;
 
 function    = [ "export" ] "fn" IDENT "(" [ params ] ")" [ result ] block
             | "extern" "fn" IDENT "(" [ params ] ")" [ result ] ";" ;
@@ -441,7 +470,7 @@ if_statement = "if" expr block [ "else" ( if_statement | block ) ] ;
 while_statement = "while" expr block ;
 return_statement = "return" [ expr ] ";" ;
 
-assignment  = IDENT [ "[" expr "]" ] ( "=" | "+=" | "-=" | "*=" | "/=" ) expr ";" ;
+assignment  = IDENT [ "[" expr "]" ] [ "." IDENT ] ( "=" | "+=" | "-=" | "*=" | "/=" ) expr ";" ;
 expr_statement = expr ";" ;
 
 expr        = or_expr ;
@@ -459,7 +488,8 @@ primary     = INT
             | "true"
             | "false"
             | wex_access
-            | IDENT [ "[" expr "]" | "(" [ expr { "," expr } ] ")" ]
+            | IDENT [ "[" expr "]" ] [ "." IDENT ]
+            | IDENT "(" [ expr { "," expr } ] ")"
             | "(" expr ")" ;
 
 bytes_literal = "." "{" [ expr { "," expr } [ "," ] ] "}" ;
@@ -605,7 +635,7 @@ also map `§` to show the signature under the cursor.
 Wig intentionally has no:
 
 - floating-point values
-- structs, enums, unions or user-defined types
+- enums, unions or general user-defined types (structs are limited to `i32`-field globals)
 - slices or general pointers; arrays are limited to fixed-size `i32` globals
 - string variables or string operations beyond literals
 - `for`, `switch`, `match`, `defer`, `comptime`, exceptions or generics
