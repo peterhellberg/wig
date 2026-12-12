@@ -126,11 +126,20 @@ whole lifetime of the cart.
 
 A global may also be a fixed-size array of `i32`, written `[N]i32` where `N` is
 a constant expression. Array elements are indexed with `a[i]` (also valid as an
-assignment target) and start at zero. The index is checked at runtime: a
-negative index or one past the end traps. Array globals live in the cart's
-linear memory, and the array length must be between 1 and 16384. Array
-initializers, array locals, and arrays in parameters or return values are not
-supported yet.
+assignment target). The index is checked at runtime: a negative index or one
+past the end traps. Array globals live in the cart's linear memory, and the
+array length must be between 1 and 16384.
+
+An `i32` array can be initialized with a Zig-style list of exactly `N` constant
+elements; omitted initializers start at zero:
+
+```wig
+var speeds: [4]i32 = .{ 1, 2, 3, 5 };
+var grid: [64]i32;
+```
+
+Array locals, arrays in parameters or return values, and struct initializers
+are not supported yet.
 
 ### 4.3 Structs
 
@@ -157,7 +166,7 @@ solo.y = embers[0].x;
 ```
 
 Structs are storage only for now: they cannot be locals, parameters or return
-values, and every field is `i32`.
+values, they have no initializer syntax, and every field is `i32`.
 
 ### 4.4 Functions
 
