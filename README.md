@@ -64,7 +64,7 @@ Check it without writing output:
 wig check mygame.wig
 ```
 
-List the built-in wex API:
+List the built-in APIs:
 
 ```sh
 wig builtins
@@ -81,7 +81,7 @@ wig builtins
 | `wig check game.wig` | Parse and compile without writing output |
 | `wig run game.wig` | Compile and run the cart |
 | `wig game.wasm` | Run a compiled cart |
-| `wig builtins` | Print wex functions and constants |
+| `wig builtins` | Print wex and std functions and constants |
 | `wig init mygame` | Create `mygame.wig` from the starter cart |
 
 `wig init` refuses to overwrite an existing file. A name ending in `.wig` is

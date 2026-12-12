@@ -425,7 +425,8 @@ The helpers are listed by `wig builtins` together with the wex API.
 ## 8. Built-in wex API
 
 The wex API is reached through the reserved `wex` namespace. There is no import
-declaration. The current list is also available from `wig builtins`.
+declaration. The current list is also available from `wig builtins`, together
+with the std helpers.
 
 For example:
 
@@ -672,7 +673,7 @@ found in `PATH`. A `.wasm` input is already compiled, so it is run as-is:
 wig run examples/bounce.wasm
 ```
 
-Print the built-in wex API:
+Print the built-in APIs:
 
 ```sh
 wig builtins
