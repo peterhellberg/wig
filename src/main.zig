@@ -66,14 +66,14 @@ fn usage() void {
         \\       wig check input.wig
         \\       wig run input.wig
         \\       wig builtins
-        \\       wig init name
+        \\       wig init path
         \\
         \\Compile a Wig source file to WebAssembly.
         \\
         \\  check     parse and compile without writing a file
         \\  run       compile and run the cart
         \\  builtins  print the built-in APIs
-        \\  init      create name.wig with a starter cart
+        \\  init      create path.wig with a starter cart, making directories as needed
         \\
     , .{});
 }
@@ -272,6 +272,24 @@ fn run(init: std.process.Init) !void {
             opts.input
         else
             try std.fmt.allocPrint(alloc, "{s}.wig", .{opts.input});
+
+        const base = std.fs.path.basename(path);
+
+        if (base.len == 0 or std.mem.eql(u8, base, ".wig")) {
+            std.debug.print("wig: init expects a file name\n", .{});
+
+            return error.InitFailed;
+        }
+
+        if (std.fs.path.dirname(path)) |dir| {
+            if (dir.len > 0 and !std.mem.eql(u8, dir, ".")) {
+                std.Io.Dir.cwd().createDirPath(io, dir) catch |err| {
+                    std.debug.print("wig: {s}: {s}\n", .{ dir, @errorName(err) });
+
+                    return error.InitFailed;
+                };
+            }
+        }
 
         const file = std.Io.Dir.cwd().createFile(io, path, .{ .exclusive = true }) catch |err| {
             std.debug.print("wig: {s}: {s}\n", .{ path, @errorName(err) });
