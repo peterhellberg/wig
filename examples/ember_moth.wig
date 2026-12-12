@@ -63,11 +63,11 @@ var pulse_y: i32 = 0;
 var pulse_t: i32 = 0;
 
 // Five drifting embers.
-struct Ember {
-    x: i32;
-    y: i32;
-    life: i32;
-}
+const Ember = struct {
+    x: i32,
+    y: i32,
+    life: i32,
+};
 
 var embers: [5]Ember;
 
