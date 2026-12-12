@@ -52,6 +52,7 @@ const Symbol = struct {
     len: u32 = 0,
     elem_size: u32 = 4,
     struct_name: ?[]const u8 = null,
+    is_array: bool = false,
 };
 
 const StructField = struct { name: []const u8, offset: u32 };
@@ -490,7 +491,7 @@ pub const Compiler = struct {
 
                 if (sym.kind != .array or sym.struct_name == null) return self.fail("'{s}' is not a struct", .{name});
 
-                if (sym.len != 1) return self.fail("array '{s}' needs an index", .{name});
+                if (sym.is_array) return self.fail("array '{s}' needs an index", .{name});
 
                 try self.line("i32.const {d}", .{sym.offset});
                 try self.line("i32.const {d}", .{try self.fieldOffset(sym.struct_name.?, field)});
@@ -678,6 +679,7 @@ pub const Compiler = struct {
         if (std.mem.eql(u8, member, "mod")) {
             const v = try self.newTemp();
             const n = try self.newTemp();
+            const r = try self.newTemp();
 
             try self.emitExpr(args[0]);
             try self.line("local.set {s}", .{v});
@@ -687,10 +689,27 @@ pub const Compiler = struct {
             try self.line("local.get {s}", .{v});
             try self.line("local.get {s}", .{n});
             try self.line("i32.rem_s", .{});
+            try self.line("local.set {s}", .{r});
+
+            // If the remainder is nonzero and its sign differs from n, add n.
+            try self.line("local.get {s}", .{r});
+            try self.line("if", .{});
+            try self.line("local.get {s}", .{r});
+            try self.line("i32.const 0", .{});
+            try self.line("i32.lt_s", .{});
+            try self.line("local.get {s}", .{n});
+            try self.line("i32.const 0", .{});
+            try self.line("i32.lt_s", .{});
+            try self.line("i32.ne", .{});
+            try self.line("if", .{});
+            try self.line("local.get {s}", .{r});
             try self.line("local.get {s}", .{n});
             try self.line("i32.add", .{});
-            try self.line("local.get {s}", .{n});
-            try self.line("i32.rem_s", .{});
+            try self.line("local.set {s}", .{r});
+            try self.line("end", .{});
+            try self.line("end", .{});
+
+            try self.line("local.get {s}", .{r});
 
             return;
         }
@@ -955,7 +974,7 @@ pub const Compiler = struct {
         for (program) |*item| {
             switch (item.*) {
                 .struct_decl => |s| {
-                    if (self.structs.contains(s.name)) return self.fail("struct '{s}' is already declared", .{s.name});
+                    if (self.structs.contains(s.name) or self.consts.contains(s.name)) return self.fail("struct '{s}' is already declared", .{s.name});
 
                     const fields = try self.ctx.alloc.alloc(StructField, s.fields.len);
 
@@ -970,6 +989,8 @@ pub const Compiler = struct {
                         fields[idx] = .{ .name = f.name, .offset = offset };
                         offset += 4;
                     }
+
+                    if (offset == 0) return self.fail("struct '{s}' must have at least one field", .{s.name});
 
                     try self.structs.put(s.name, .{ .fields = fields, .size = offset });
                 },
@@ -997,7 +1018,7 @@ pub const Compiler = struct {
         for (program) |*item| {
             switch (item.*) {
                 .global => |g| {
-                    if (self.globals.contains(g.name) or self.consts.contains(g.name)) return self.fail("global '{s}' is already declared", .{g.name});
+                    if (self.globals.contains(g.name) or self.consts.contains(g.name) or self.structs.contains(g.name)) return self.fail("global '{s}' is already declared", .{g.name});
 
                     var elem_size: u32 = 4;
                     var struct_name: ?[]const u8 = null;
@@ -1031,7 +1052,7 @@ pub const Compiler = struct {
 
                         self.next_data += bytes;
 
-                        try self.globals.put(g.name, .{ .kind = .array, .offset = offset, .len = len, .elem_size = elem_size, .struct_name = struct_name });
+                        try self.globals.put(g.name, .{ .kind = .array, .offset = offset, .len = len, .elem_size = elem_size, .struct_name = struct_name, .is_array = g.array_len != null });
 
                         if (g.init) |initializer| {
                             const data = try self.ctx.alloc.alloc(u8, bytes);
