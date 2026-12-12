@@ -153,6 +153,7 @@ See [`docs/WIG.md`](docs/WIG.md) for the full language specification.
 ## Examples
 
 - [`examples/bounce.wig`](examples/bounce.wig) - a small bouncing-orb cart
+- [`examples/ember_moth.wig`](examples/ember_moth.wig) - a cozy campfire game
 - [`examples/tour.wig`](examples/tour.wig) - uses every wex builtin
 - [`examples/smoke.wig`](examples/smoke.wig) - a pure-Wig smoke test
 
@@ -279,6 +280,7 @@ The result is written to `zig-out/wii/bin/wig`.
 │   └── syntax/wig.vim
 ├── examples/
 │   ├── bounce.wig
+│   ├── ember_moth.wig
 │   ├── tour.wig
 │   └── smoke.wig
 ├── web/
