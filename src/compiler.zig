@@ -599,6 +599,11 @@ pub const Compiler = struct {
             .call => |call| {
                 if (stdMember(call.name)) |member| {
                     try self.checkCall(call);
+
+                    for (call.args) |arg| {
+                        try self.requireI32(arg, "std argument");
+                    }
+
                     try self.emitStd(member, call.args);
 
                     return;
@@ -1016,11 +1021,13 @@ pub const Compiler = struct {
                         self.next_data = (self.next_data + 3) / 4 * 4;
 
                         const offset = self.next_data;
-                        const bytes = len * elem_size;
+                        const bytes64 = @as(u64, len) * @as(u64, elem_size);
 
-                        if (offset + bytes > 65536) {
+                        if (@as(u64, offset) + bytes64 > 65536) {
                             return self.fail("array data does not fit in the cart's 64 KiB memory", .{});
                         }
+
+                        const bytes: u32 = @intCast(bytes64);
 
                         self.next_data += bytes;
 
