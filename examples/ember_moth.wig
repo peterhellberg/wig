@@ -1,0 +1,564 @@
+// Ember Moth: a cozy campfire game for wex.
+//
+// Gather drifting embers to keep the fire bright and bring on the dawn.
+// Sparks only ruffle your wings -- nothing here can end the night.
+//
+//   # in the playground:
+//     wig ember_moth.wig
+//     run ember_moth.wasm
+//
+//   # natively:
+//     wig examples/ember_moth.wig -o ember_moth.wasm
+//     wex ember_moth.wasm
+
+// ---- moth sprites --------------------------------------------------------
+//
+// 0 is the blit key, so the outline uses 1 (plum) instead.
+// 10 wing, 15 body, 1 outline.
+
+const MOTH_A = .{
+    0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00,
+    0x00, 0x01, 0x0A, 0x01, 0x01, 0x0A, 0x01, 0x00,
+    0x01, 0x0A, 0x0A, 0x01, 0x01, 0x0A, 0x0A, 0x01,
+    0x01, 0x0A, 0x0A, 0x0F, 0x0F, 0x0A, 0x0A, 0x01,
+    0x00, 0x01, 0x0A, 0x0F, 0x0F, 0x0A, 0x01, 0x00,
+    0x00, 0x00, 0x01, 0x0A, 0x0A, 0x01, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+
+const MOTH_B = .{
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00,
+    0x00, 0x01, 0x0A, 0x01, 0x01, 0x0A, 0x01, 0x00,
+    0x01, 0x0A, 0x0A, 0x0F, 0x0F, 0x0A, 0x0A, 0x01,
+    0x01, 0x0A, 0x0A, 0x0F, 0x0F, 0x0A, 0x0A, 0x01,
+    0x00, 0x01, 0x0A, 0x0A, 0x0A, 0x0A, 0x01, 0x00,
+    0x00, 0x00, 0x01, 0x0A, 0x0A, 0x01, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00,
+};
+
+// ---- state ---------------------------------------------------------------
+
+var t: i32 = 0;
+
+var px: i32 = 160;
+var py: i32 = 100;
+var pvx: i32 = 0;
+var pvy: i32 = 0;
+var mouse_x: i32 = 0;
+var mouse_y: i32 = 0;
+var mouse_on: i32 = 0;
+var mouse_ready: i32 = 0;
+
+var fire: i32 = 65;
+var flare: i32 = 0;
+var dawn: i32 = 0;
+var dawn_t: i32 = 0;
+var blooms: i32 = 0;
+var inv: i32 = 0;
+
+var pulse_x: i32 = 0;
+var pulse_y: i32 = 0;
+var pulse_t: i32 = 0;
+
+// No arrays in Wig, so each ember packs x, y and life into one i32 in
+// base 1000: x + y * 1000 + life * 1000000.
+var e0: i32 = 0;
+var e1: i32 = 0;
+var e2: i32 = 0;
+var e3: i32 = 0;
+var e4: i32 = 0;
+
+// ---- helpers -------------------------------------------------------------
+
+fn hash(n: i32) i32 {
+    var x = n * 1103515245 + 12345;
+    x = x * 1664525 + 1013904223;
+    var r = x % 1000000;
+    if (r < 0) {
+        r = 0 - r;
+    }
+    return r;
+}
+
+// Triangle wave in 0..period-1.
+fn tri(n: i32, period: i32) i32 {
+    var p = n % period;
+    if (p < 0) {
+        p += period;
+    }
+    var half = period / 2;
+    if (p < half) {
+        return p;
+    }
+    return period - 1 - p;
+}
+
+fn clamp(v: i32, lo: i32, hi: i32) i32 {
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
+}
+
+fn dist2(x0: i32, y0: i32, x1: i32, y1: i32) i32 {
+    var dx = x0 - x1;
+    var dy = y0 - y1;
+    return dx * dx + dy * dy;
+}
+
+// ---- palette -------------------------------------------------------------
+//
+// Daylight 16 -- https://lospec.com/palette-list/daylight-16
+// 0 near-black, 1 plum, 2 mauve, 3 sage gray, 4 rose brown, 5 bark,
+// 6 bronze, 7 rust, 8 clay, 9 amber, 10 sand, 11 olive gold,
+// 12 olive, 13 pale green, 14 sun yellow, 15 paper.
+
+fn set_palette() void {
+    wex.pal(0, 0x272223);
+    wex.pal(1, 0x513A3D);
+    wex.pal(2, 0x7A6977);
+    wex.pal(3, 0x878C87);
+    wex.pal(4, 0x905B54);
+    wex.pal(5, 0x6A422C);
+    wex.pal(6, 0x996336);
+    wex.pal(7, 0xB55B39);
+    wex.pal(8, 0xC28462);
+    wex.pal(9, 0xD58B39);
+    wex.pal(10, 0xE7A76C);
+    wex.pal(11, 0xB19E3F);
+    wex.pal(12, 0x606B31);
+    wex.pal(13, 0xB5C69A);
+    wex.pal(14, 0xF8C65C);
+    wex.pal(15, 0xF2D3AC);
+}
+
+// ---- embers --------------------------------------------------------------
+
+fn ember_x(s: i32) i32 {
+    return s % 1000;
+}
+
+fn ember_y(s: i32) i32 {
+    return (s / 1000) % 1000;
+}
+
+fn ember_life(s: i32) i32 {
+    return s / 1000000;
+}
+
+fn spawn_ember(seed: i32) i32 {
+    var h = hash(t + seed * 131 + 7);
+    var x = 30 + h % 260;
+    var y = 128 + (h / 7) % 22;
+    var life = 100 + (h / 13) % 90;
+    return x + y * 1000 + life * 1000000;
+}
+
+fn step_ember(s: i32, seed: i32) i32 {
+    var life = ember_life(s);
+    if (life <= 0) {
+        if (hash(t + seed * 37) % 45 == 0) {
+            return spawn_ember(seed);
+        }
+        return 0;
+    }
+
+    var x = ember_x(s);
+    var y = ember_y(s);
+    life -= 1;
+    y -= 1;
+    x += tri(life + seed * 17, 60) / 12 - 2;
+    x = clamp(x, 3, 316);
+    if (y < 18) {
+        life = 0;
+    }
+
+    var radius = 12;
+    if (pulse_t > 0) {
+        radius = 20;
+    }
+    if (dist2(x, y, px, py) < radius * radius) {
+        fire = clamp(fire + 8, 5, 100);
+        flare = 8;
+        dawn += 4;
+        pulse_x = x;
+        pulse_y = y;
+        pulse_t = 8;
+        life = 0;
+    }
+
+    if (life <= 0) {
+        return 0;
+    }
+    return x + y * 1000 + life * 1000000;
+}
+
+fn draw_ember(s: i32) void {
+    var life = ember_life(s);
+    if (life <= 0) {
+        return;
+    }
+    var x = ember_x(s);
+    var y = ember_y(s);
+    var c = 14;
+    if (life < 50) {
+        c = 9;
+    }
+    if (life < 25) {
+        c = 7;
+    }
+    wex.pset(x, y, 15);
+    wex.pset(x - 1, y, c);
+    wex.pset(x + 1, y, c);
+    wex.pset(x, y - 1, c);
+    wex.pset(x, y + 1, c);
+    if (t % 4 == 0) {
+        wex.pset(x + 2, y - 2, c);
+    }
+}
+
+// ---- sparks --------------------------------------------------------------
+//
+// Sparks need no stored state: their position is a function of time and seed.
+
+fn spark(seed: i32) void {
+    var sy = 150 - ((t * 2 + seed * 53) % 132);
+    var sx = 160 + tri(t + seed * 31, 90) - 45;
+
+    if (sy > 20) {
+        wex.circ(sx, sy, 1, 6);
+        wex.pset(sx, sy - 1, 2);
+    }
+
+    if (inv == 0 and dist2(sx, sy, px, py) < 64) {
+        inv = 40;
+        fire = clamp(fire - 4, 5, 100);
+        if (px < sx) {
+            pvx = -3;
+        } else {
+            pvx = 3;
+        }
+        if (py < sy) {
+            pvy = -3;
+        } else {
+            pvy = 3;
+        }
+    }
+}
+
+// ---- moth ----------------------------------------------------------------
+
+fn move_moth() void {
+    var ax = 0;
+    var ay = 0;
+
+    if (wex.btn(wex.LEFT) != 0) {
+        ax = -1;
+        mouse_on = 0;
+    }
+    if (wex.btn(wex.RIGHT) != 0) {
+        ax = 1;
+        mouse_on = 0;
+    }
+    if (wex.btn(wex.UP) != 0) {
+        ay = -1;
+        mouse_on = 0;
+    }
+    if (wex.btn(wex.DOWN) != 0) {
+        ay = 1;
+        mouse_on = 0;
+    }
+
+    var mxx = wex.mx();
+    var myy = wex.my();
+    if (mouse_ready == 0) {
+        // Remember where the pointer already is, so it only takes over
+        // after the player actually moves it.
+        mouse_x = mxx;
+        mouse_y = myy;
+        mouse_ready = 1;
+    } else if (mxx != mouse_x or myy != mouse_y) {
+        mouse_x = mxx;
+        mouse_y = myy;
+        mouse_on = 1;
+    }
+
+    if (mouse_on != 0) {
+        if (mouse_x < px - 4) {
+            ax = -1;
+        }
+        if (mouse_x > px + 4) {
+            ax = 1;
+        }
+        if (mouse_y < py - 4) {
+            ay = -1;
+        }
+        if (mouse_y > py + 4) {
+            ay = 1;
+        }
+    }
+
+    if (wex.btn(wex.Z) != 0) {
+        ay -= 1;
+    }
+
+    pvx += ax * 2;
+    pvy += ay * 2;
+    pvx = pvx * 7 / 8;
+    pvy = pvy * 7 / 8;
+    pvx = clamp(pvx, -5, 5);
+    pvy = clamp(pvy, -5, 5);
+    px = clamp(px + pvx, 8, 312);
+    py = clamp(py + pvy, 20, 168);
+
+    if (px == 8 or px == 312) {
+        pvx = 0;
+    }
+    if (py == 20 or py == 168) {
+        pvy = 0;
+    }
+
+    if (inv > 0) {
+        inv -= 1;
+    }
+    if (pulse_t > 0) {
+        pulse_t -= 1;
+    }
+    if (wex.btnp(wex.X) != 0) {
+        pulse_t = 14;
+        pulse_x = px;
+        pulse_y = py;
+    }
+}
+
+fn draw_moth() void {
+    if (inv > 0 and t % 6 < 3) {
+        return;
+    }
+
+    if (pulse_t > 0) {
+        var r = 16 - pulse_t;
+        wex.pset(pulse_x + r, pulse_y, 11);
+        wex.pset(pulse_x - r, pulse_y, 11);
+        wex.pset(pulse_x, pulse_y + r, 11);
+        wex.pset(pulse_x, pulse_y - r, 11);
+        wex.pset(pulse_x + r * 3 / 4, pulse_y + r * 3 / 4, 11);
+        wex.pset(pulse_x - r * 3 / 4, pulse_y + r * 3 / 4, 11);
+        wex.pset(pulse_x + r * 3 / 4, pulse_y - r * 3 / 4, 11);
+        wex.pset(pulse_x - r * 3 / 4, pulse_y - r * 3 / 4, 11);
+    }
+
+    var frame = 0;
+    if (t % 8 < 4) {
+        frame = 1;
+    }
+    if (pvy < 0) {
+        frame = 1;
+    }
+
+    if (frame == 0) {
+        wex.blit(MOTH_A, px - 4, py - 4, 8, 8, 0);
+    } else {
+        wex.blit(MOTH_B, px - 4, py - 4, 8, 8, 0);
+    }
+}
+
+// ---- scene ---------------------------------------------------------------
+
+fn draw_sky() void {
+    var i = 0;
+    while (i < 34) {
+        var h = hash(i * 17 + 3);
+        var sx = h % 320;
+        var sy = (h / 7) % 118;
+        var c = 3;
+        if ((t / 10 + i) % 6 == 0) {
+            c = 13;
+        }
+        wex.pset(sx, sy, c);
+        i += 1;
+    }
+
+    wex.circ(270, 32, 11, 13);
+    wex.circ(274, 30, 10, 0);
+
+    wex.tri(0, 150, 90, 108, 180, 150, 1);
+    wex.tri(120, 150, 220, 116, 320, 150, 1);
+    wex.rect(0, 150, 320, 30, 1);
+    wex.rect(0, 150, 320, 2, 12);
+
+    var g = 0;
+    while (g < 24) {
+        var gx = (g * 47 + 13) % 320;
+        wex.line(gx, 150, gx - 2, 145, 12);
+        wex.line(gx, 150, gx + 2, 144, 12);
+        g += 1;
+    }
+}
+
+fn draw_garden() void {
+    var n = blooms;
+    if (n > 18) {
+        n = 18;
+    }
+
+    var i = 0;
+    while (i < n) {
+        var bx = 12 + (i * 53) % 296;
+        var by = 154;
+        var c = 7;
+        if (i % 3 == 1) {
+            c = 11;
+        }
+        if (i % 3 == 2) {
+            c = 13;
+        }
+        wex.line(bx, by, bx, by - 9, 12);
+        wex.circ(bx, by - 10, 2, c);
+        wex.pset(bx, by - 10, 15);
+        i += 1;
+    }
+}
+
+fn draw_fire() void {
+    var fx = 160;
+    var fy = 150;
+    var glow = 10 + fire / 4 + flare;
+
+    wex.circ(fx, fy - 4, glow, 1);
+    wex.circ(fx, fy - 4, glow * 2 / 3, 4);
+
+    wex.line(fx - 14, fy, fx + 14, fy - 6, 5);
+    wex.line(fx - 14, fy - 6, fx + 14, fy, 6);
+    wex.line(fx - 10, fy - 3, fx + 10, fy - 3, 5);
+
+    var flick = tri(t, 20);
+    var h = 8 + fire / 5 + flick / 3;
+    wex.tri(fx - 11, fy - 4, fx + 11, fy - 4, fx, fy - 4 - h, 7);
+    wex.tri(fx - 8, fy - 5, fx + 8, fy - 5, fx, fy - 4 - h + 5, 9);
+    wex.tri(fx - 5, fy - 6, fx + 5, fy - 6, fx, fy - 4 - h + 9, 14);
+    wex.circ(fx, fy - 10, 2, 15);
+}
+
+fn draw_world() void {
+    wex.cls(0);
+    draw_sky();
+    draw_garden();
+    draw_fire();
+    draw_ember(e0);
+    draw_ember(e1);
+    draw_ember(e2);
+    draw_ember(e3);
+    draw_ember(e4);
+    spark(0);
+    spark(1);
+    spark(2);
+    spark(3);
+    draw_moth();
+}
+
+fn draw_hud() void {
+    wex.text("EMBER MOTH", 8, 5, 15);
+
+    wex.rect(134, 5, 52, 7, 1);
+    var w = dawn * 48 / 100;
+    if (w > 48) {
+        w = 48;
+    }
+    wex.rect(136, 7, w, 3, 14);
+
+    if (t < 300) {
+        wex.text("ARROWS / MOUSE   Z FLAP   X GLOW", 20, 168, 13);
+    } else if (fire < 25) {
+        wex.text("THE FIRE GROWS DIM", 88, 168, 10);
+    }
+}
+
+fn draw_dawn() void {
+    var p = dawn_t;
+    if (p <= 0) {
+        return;
+    }
+    var sky = p / 3;
+    if (sky > 60) {
+        sky = 60;
+    }
+    wex.rect(0, 0, 320, sky, 10);
+    wex.rect(0, sky, 320, 6, 8);
+
+    var sy = 170 - p;
+    if (sy < 70) {
+        sy = 70;
+    }
+    var r = 10 + p / 8;
+    wex.circ(160, sy, r, 14);
+    wex.circ(160, sy, r - 3, 15);
+
+    var len = 6 + p / 12;
+    wex.line(160, sy, 160 + len, sy, 11);
+    wex.line(160, sy, 160 - len, sy, 11);
+    wex.line(160, sy, 160, sy + len, 11);
+    wex.line(160, sy, 160, sy - len, 11);
+    wex.line(160, sy, 160 + len, sy + len, 11);
+    wex.line(160, sy, 160 - len, sy + len, 11);
+    wex.line(160, sy, 160 + len, sy - len, 11);
+    wex.line(160, sy, 160 - len, sy - len, 11);
+
+    if (p > 60) {
+        wex.text("DAWN", 136, 90, 15);
+    }
+}
+
+// ---- entry points --------------------------------------------------------
+
+export fn boot() void {
+    set_palette();
+}
+
+export fn update() void {
+    t += 1;
+
+    if (dawn_t > 0) {
+        dawn_t += 1;
+        if (dawn_t >= 180) {
+            dawn_t = 0;
+            dawn = 0;
+            blooms += 2;
+            fire = 70;
+            e0 = 0;
+            e1 = 0;
+            e2 = 0;
+            e3 = 0;
+            e4 = 0;
+        }
+        draw_world();
+        draw_dawn();
+        return;
+    }
+
+    move_moth();
+
+    e0 = step_ember(e0, 0);
+    e1 = step_ember(e1, 1);
+    e2 = step_ember(e2, 2);
+    e3 = step_ember(e3, 3);
+    e4 = step_ember(e4, 4);
+
+    if (t % 16 == 0 and fire > 5) {
+        fire -= 1;
+    }
+    if (flare > 0) {
+        flare -= 1;
+    }
+    if (dawn >= 100) {
+        dawn_t = 1;
+    }
+
+    draw_world();
+    draw_hud();
+}
