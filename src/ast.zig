@@ -15,16 +15,22 @@ pub const Expr = union(enum) {
     str: []const u8,
     bytes: []*Expr,
     ident: []const u8,
+    index: struct { base: []const u8, index: *Expr },
     unary: struct { op: UnOp, expr: *Expr },
     binary: struct { op: BinOp, left: *Expr, right: *Expr },
     call: struct { name: []const u8, args: []*Expr },
+};
+
+pub const LValue = union(enum) {
+    name: []const u8,
+    index: struct { base: []const u8, index: *Expr },
 };
 
 pub const Block = []*Stmt;
 
 pub const Stmt = union(enum) {
     var_decl: struct { name: []const u8, init: ?*Expr },
-    assign: struct { target: []const u8, op: AssignOp, value: *Expr },
+    assign: struct { target: LValue, op: AssignOp, value: *Expr },
     expr: *Expr,
     if_: struct { cond: *Expr, then_block: Block, else_stmt: ?*Stmt },
     while_: struct { cond: *Expr, body: Block },
@@ -48,7 +54,7 @@ pub const FuncDecl = struct {
 
 pub const Item = union(enum) {
     const_decl: struct { name: []const u8, expr: *Expr },
-    global: struct { name: []const u8, init: ?*Expr },
+    global: struct { name: []const u8, init: ?*Expr, array_len: ?*Expr = null },
     func: FuncDecl,
 };
 

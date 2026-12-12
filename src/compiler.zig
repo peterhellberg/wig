@@ -35,7 +35,7 @@ const appendI32Leb = wasm.appendI32Leb;
 const appendName = wasm.appendName;
 const appendSection = wasm.appendSection;
 
-const SymbolKind = enum { constant, local, global };
+const SymbolKind = enum { constant, local, global, array };
 
 const ConstValue = union(enum) { int: i64, data: []const u8 };
 
@@ -45,6 +45,8 @@ const Symbol = struct {
     typ: Type = .i32,
     value: i64 = 0,
     data: ?[]const u8 = null,
+    offset: u32 = 0,
+    len: u32 = 0,
 };
 
 pub const Data = struct { offset: u32, bytes: []const u8 };
@@ -255,8 +257,14 @@ pub const Compiler = struct {
 
     pub fn exprType(self: *Compiler, expr: *Expr) !Type {
         return switch (expr.*) {
-            .int, .str, .bytes, .unary, .binary => .i32,
-            .ident => |name| (try self.resolve(name)).typ,
+            .int, .str, .bytes, .index, .unary, .binary => .i32,
+            .ident => |name| blk: {
+                const sym = try self.resolve(name);
+
+                if (sym.kind == .array) return self.fail("array '{s}' needs an index", .{name});
+
+                break :blk sym.typ;
+            },
             .call => |call| blk: {
                 if (wexMember(call.name)) |member| {
                     if (builtin(member)) |b| break :blk b.ret;
@@ -326,6 +334,7 @@ pub const Compiler = struct {
             },
             .local => try self.line("local.get {s}", .{sym.wat}),
             .global => try self.line("global.get {s}", .{sym.wat}),
+            .array => return self.fail("array needs an index", .{}),
         }
     }
 
@@ -333,8 +342,51 @@ pub const Compiler = struct {
         switch (sym.kind) {
             .local => try self.line("local.set {s}", .{sym.wat}),
             .global => try self.line("global.set {s}", .{sym.wat}),
+            .array => return self.fail("array needs an index", .{}),
             .constant => unreachable,
         }
+    }
+
+    fn newTemp(self: *Compiler) ![]const u8 {
+        const wat = try std.fmt.allocPrint(self.ctx.alloc, "$tmp{d}", .{self.local_counter});
+
+        self.local_counter += 1;
+
+        try self.locals.append(self.ctx.alloc, wat);
+
+        return wat;
+    }
+
+    // Leaves the element address on the stack and returns the index temp,
+    // so compound assignments can read and write the same element.
+    fn emitIndexAddress(self: *Compiler, base: Symbol, index: *Expr) Error![]const u8 {
+        const idx = try self.newTemp();
+
+        try self.requireI32(index, "array index");
+        try self.emitExpr(index);
+        try self.line("local.set {s}", .{idx});
+
+        try self.line("local.get {s}", .{idx});
+        try self.line("i32.const 0", .{});
+        try self.line("i32.lt_s", .{});
+        try self.line("if", .{});
+        try self.line("unreachable", .{});
+        try self.line("end", .{});
+
+        try self.line("local.get {s}", .{idx});
+        try self.line("i32.const {d}", .{base.len});
+        try self.line("i32.ge_s", .{});
+        try self.line("if", .{});
+        try self.line("unreachable", .{});
+        try self.line("end", .{});
+
+        try self.line("i32.const {d}", .{base.offset});
+        try self.line("local.get {s}", .{idx});
+        try self.line("i32.const 4", .{});
+        try self.line("i32.mul", .{});
+        try self.line("i32.add", .{});
+
+        return idx;
     }
 
     pub fn emitExpr(self: *Compiler, expr: *Expr) !void {
@@ -353,6 +405,14 @@ pub const Compiler = struct {
                 try self.line("i32.const {d}", .{try self.internString(data)});
             },
             .ident => |name| try self.emitGet(try self.resolve(name)),
+            .index => |ix| {
+                const base = try self.resolve(ix.base);
+
+                if (base.kind != .array) return self.fail("'{s}' is not an array", .{ix.base});
+
+                _ = try self.emitIndexAddress(base, ix.index);
+                try self.line("i32.load", .{});
+            },
             .unary => |u| {
                 switch (u.op) {
                     .neg => {
@@ -452,27 +512,48 @@ pub const Compiler = struct {
                 try self.line("local.set {s}", .{wat});
             },
             .assign => |a| {
-                const sym = try self.resolve(a.target);
+                if (try self.exprType(a.value) == .void) return self.fail("cannot assign void", .{});
 
-                if (sym.kind == .constant) return self.fail("cannot assign to constant '{s}'", .{a.target});
+                switch (a.target) {
+                    .name => |name| {
+                        const sym = try self.resolve(name);
 
-                if (try self.exprType(a.value) == .void) return self.fail("cannot assign void to '{s}'", .{a.target});
+                        if (sym.kind == .constant) return self.fail("cannot assign to constant '{s}'", .{name});
+                        if (sym.kind == .array) return self.fail("array '{s}' needs an index", .{name});
 
-                if (a.op == .set) {
-                    try self.emitExpr(a.value);
-                } else {
-                    try self.emitGet(sym);
-                    try self.emitExpr(a.value);
-                    try self.line("{s}", .{switch (a.op) {
-                        .add => "i32.add",
-                        .sub => "i32.sub",
-                        .mul => "i32.mul",
-                        .div => "i32.div_s",
-                        .set => unreachable,
-                    }});
+                        if (a.op == .set) {
+                            try self.emitExpr(a.value);
+                        } else {
+                            try self.emitGet(sym);
+                            try self.emitExpr(a.value);
+                            try self.line("{s}", .{assignOpWat(a.op)});
+                        }
+
+                        try self.emitSet(sym);
+                    },
+                    .index => |ix| {
+                        const base = try self.resolve(ix.base);
+
+                        if (base.kind != .array) return self.fail("'{s}' is not an array", .{ix.base});
+
+                        _ = try self.emitIndexAddress(base, ix.index);
+
+                        if (a.op == .set) {
+                            try self.emitExpr(a.value);
+                        } else {
+                            const addr = try self.newTemp();
+
+                            try self.line("local.set {s}", .{addr});
+                            try self.line("local.get {s}", .{addr});
+                            try self.line("local.get {s}", .{addr});
+                            try self.line("i32.load", .{});
+                            try self.emitExpr(a.value);
+                            try self.line("{s}", .{assignOpWat(a.op)});
+                        }
+
+                        try self.line("i32.store", .{});
+                    },
                 }
-
-                try self.emitSet(sym);
             },
             .expr => |expr| {
                 const typ = try self.exprType(expr);
@@ -632,11 +713,36 @@ pub const Compiler = struct {
                 .global => |g| {
                     if (self.globals.contains(g.name) or self.consts.contains(g.name)) return self.fail("global '{s}' is already declared", .{g.name});
 
-                    const value: i64 = if (g.init) |initializer| try self.constEval(initializer) else 0;
-                    const wat = try std.fmt.allocPrint(self.ctx.alloc, "$gl_{s}", .{g.name});
+                    if (g.array_len) |len_expr| {
+                        if (g.init != null) return self.fail("array initializers are not supported yet", .{});
 
-                    try self.globals.put(g.name, .{ .kind = .global, .wat = wat, .typ = .i32 });
-                    try self.global_defs.append(self.ctx.alloc, .{ .name = g.name, .value = value });
+                        const len_value = try self.constEval(len_expr);
+
+                        if (len_value <= 0 or len_value > 16384) {
+                            return self.fail("array length must be between 1 and 16384", .{});
+                        }
+
+                        const len: u32 = @intCast(len_value);
+
+                        self.next_data = (self.next_data + 3) / 4 * 4;
+
+                        const offset = self.next_data;
+                        const bytes = len * 4;
+
+                        if (offset + bytes > 65536) {
+                            return self.fail("array data does not fit in the cart's 64 KiB memory", .{});
+                        }
+
+                        self.next_data += bytes;
+
+                        try self.globals.put(g.name, .{ .kind = .array, .offset = offset, .len = len });
+                    } else {
+                        const value: i64 = if (g.init) |initializer| try self.constEval(initializer) else 0;
+                        const wat = try std.fmt.allocPrint(self.ctx.alloc, "$gl_{s}", .{g.name});
+
+                        try self.globals.put(g.name, .{ .kind = .global, .wat = wat, .typ = .i32 });
+                        try self.global_defs.append(self.ctx.alloc, .{ .name = g.name, .value = value });
+                    }
                 },
                 else => {},
             }
@@ -683,7 +789,7 @@ pub const Compiler = struct {
             }
         }
 
-        if (self.data.items.len > 0) try module.appendSlice(self.ctx.alloc, "  (memory (export \"memory\") 1)\n");
+        if (self.next_data > 0) try module.appendSlice(self.ctx.alloc, "  (memory (export \"memory\") 1)\n");
 
         for (self.global_defs.items) |g| try appendFmt(&module, self.ctx.alloc, "  (global $gl_{s} (mut i32) (i32.const {d}))\n", .{ g.name, g.value });
 
@@ -800,6 +906,14 @@ pub const Compiler = struct {
 
             try out.append(alloc, if (std.mem.eql(u8, op, "br")) 0x0C else 0x0D);
             try appendU32Leb(out, alloc, depth);
+
+            return;
+        }
+
+        if (std.mem.eql(u8, op, "i32.load") or std.mem.eql(u8, op, "i32.store")) {
+            try out.append(alloc, if (std.mem.eql(u8, op, "i32.load")) 0x28 else 0x36);
+            try appendU32Leb(out, alloc, 2); // alignment
+            try appendU32Leb(out, alloc, 0); // offset
 
             return;
         }
@@ -954,7 +1068,7 @@ pub const Compiler = struct {
         }
 
         // Memory section.
-        if (self.data.items.len > 0) {
+        if (self.next_data > 0) {
             var payload: std.ArrayList(u8) = .empty;
 
             try appendU32Leb(&payload, alloc, 1);
@@ -990,7 +1104,7 @@ pub const Compiler = struct {
             if (fc.decl.exported) export_count += 1;
         }
 
-        if (self.data.items.len > 0) export_count += 1;
+        if (self.next_data > 0) export_count += 1;
 
         if (export_count > 0) {
             var payload: std.ArrayList(u8) = .empty;
@@ -1005,7 +1119,7 @@ pub const Compiler = struct {
                 try appendU32Leb(&payload, alloc, @intCast(imports.items.len + idx));
             }
 
-            if (self.data.items.len > 0) {
+            if (self.next_data > 0) {
                 try appendName(&payload, alloc, "memory");
                 try payload.append(alloc, 0x02); // memory
                 try appendU32Leb(&payload, alloc, 0);
@@ -1080,6 +1194,16 @@ pub const Compiler = struct {
         return module.toOwnedSlice(alloc);
     }
 };
+
+fn assignOpWat(op: AssignOp) []const u8 {
+    return switch (op) {
+        .add => "i32.add",
+        .sub => "i32.sub",
+        .mul => "i32.mul",
+        .div => "i32.div_s",
+        .set => unreachable,
+    };
+}
 
 pub fn binOpWat(op: BinOp) []const u8 {
     return switch (op) {

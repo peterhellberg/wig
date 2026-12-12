@@ -4,7 +4,7 @@ const Ctx = common.Ctx;
 const Token = common.Token;
 
 const symbols2 = [_][]const u8{ "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=" };
-const symbols1 = "(){}:;,=+-*/%<>!.";
+const symbols1 = "(){}[]:;,=+-*/%<>!.";
 
 pub const Lexer = struct {
     ctx: *Ctx,

@@ -136,14 +136,30 @@ pub const Parser = struct {
             } else if (self.accept("var")) {
                 const name = try self.expectIdent();
 
-                if (self.accept(":")) _ = try self.parseType();
+                var array_len: ?*Expr = null;
+
+                if (self.accept(":")) {
+                    if (self.accept("[")) {
+                        array_len = try self.parseExpr();
+
+                        _ = try self.expect("]");
+
+                        const element = try self.parseType();
+
+                        if (element == .void) {
+                            return self.ctx.fail(self.peek(0), "array element type cannot be void", .{});
+                        }
+                    } else {
+                        _ = try self.parseType();
+                    }
+                }
 
                 var init: ?*Expr = null;
 
                 if (self.accept("=")) init = try self.parseExpr();
 
                 _ = try self.expect(";");
-                try items.append(self.ctx.alloc, .{ .global = .{ .name = name, .init = init } });
+                try items.append(self.ctx.alloc, .{ .global = .{ .name = name, .init = init, .array_len = array_len } });
             } else if (self.accept("export")) {
                 _ = try self.expect("fn");
                 try items.append(self.ctx.alloc, .{ .func = try self.parseFn(true, false) });
@@ -226,7 +242,13 @@ pub const Parser = struct {
         if (self.accept("var")) {
             const name = try self.expectIdent();
 
-            if (self.accept(":")) _ = try self.parseType();
+            if (self.accept(":")) {
+                if (self.at("[")) {
+                    return self.ctx.fail(self.peek(0), "array locals are not supported yet", .{});
+                }
+
+                _ = try self.parseType();
+            }
 
             var init: ?*Expr = null;
 
@@ -290,6 +312,26 @@ pub const Parser = struct {
             return self.mkStmt(.nop);
         }
 
+        if (self.indexAssignAhead()) {
+            const base = try self.expectIdent();
+
+            _ = try self.expect("[");
+
+            const index = try self.parseExpr();
+
+            _ = try self.expect("]");
+
+            const op = assignOp(self.peek(0).text).?;
+
+            self.i += 1;
+
+            const value = try self.parseExpr();
+
+            _ = try self.expect(";");
+
+            return self.mkStmt(.{ .assign = .{ .target = .{ .index = .{ .base = base, .index = index } }, .op = op, .value = value } });
+        }
+
         if (self.peek(0).kind == .ident and !isReserved(self.peek(0).text)) {
             const op_text = self.peek(1).text;
 
@@ -302,7 +344,7 @@ pub const Parser = struct {
 
                 _ = try self.expect(";");
 
-                return self.mkStmt(.{ .assign = .{ .target = target, .op = op, .value = value } });
+                return self.mkStmt(.{ .assign = .{ .target = .{ .name = target }, .op = op, .value = value } });
             }
         }
 
@@ -311,6 +353,32 @@ pub const Parser = struct {
         _ = try self.expect(";");
 
         return self.mkStmt(.{ .expr = expr });
+    }
+
+    // Distinguish `a[i] = v` from an expression statement like `a[i] + 1;`
+    // without consuming the index expression.
+    fn indexAssignAhead(self: *Parser) bool {
+        if (self.peek(0).kind != .ident or isReserved(self.peek(0).text)) return false;
+        if (!std.mem.eql(u8, self.peek(1).text, "[")) return false;
+
+        var depth: i32 = 0;
+        var j: usize = 1;
+
+        while (j < 256) : (j += 1) {
+            const text = self.peek(j).text;
+
+            if (text.len == 0) return false;
+
+            if (std.mem.eql(u8, text, "[")) depth += 1;
+
+            if (std.mem.eql(u8, text, "]")) {
+                depth -= 1;
+
+                if (depth == 0) return assignOp(self.peek(j + 1).text) != null;
+            }
+        }
+
+        return false;
     }
 
     pub fn parseExpr(self: *Parser) Error!*Expr {
@@ -478,6 +546,14 @@ pub const Parser = struct {
 
         if (tok.kind == .ident and !isReserved(tok.text)) {
             const name = try self.expectIdent();
+
+            if (self.accept("[")) {
+                const index = try self.parseExpr();
+
+                _ = try self.expect("]");
+
+                return self.mkExpr(.{ .index = .{ .base = name, .index = index } });
+            }
 
             if (self.accept("(")) {
                 var args: std.ArrayList(*Expr) = .empty;

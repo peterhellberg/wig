@@ -404,6 +404,29 @@ test "global initializers use constants and wex values" {
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(global $gl_x (mut i32) (i32.const 161))") != null);
 }
 
+test "array globals use linear memory and bounds checks" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\var a: [4]i32;
+        \\export fn f(i: i32) i32 {
+        \\    a[i] = i;
+        \\    wex.text("HI", 0, 0, 1);
+        \\    return a[i];
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(memory (export \"memory\") 1)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.load") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.store") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.lt_s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.ge_s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "$gl_a") == null);
+    // The 16-byte array reserves the start of memory, so string data follows it.
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 16) \"HI\\00\"") != null);
+}
+
 test "editor completions match the wex API" {
     const alloc = std.testing.allocator;
     const vim_src = try std.Io.Dir.cwd().readFileAlloc(
