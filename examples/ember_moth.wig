@@ -111,6 +111,9 @@ var labels: Labels;
 // Wing frames: up, mid, down, mid.
 var moth_frames: [4]i32;
 
+// Digit glyph addresses, filled in boot.
+var digit_glyphs: [10]i32;
+
 // ---- helpers -------------------------------------------------------------
 
 fn hash(n: i32) i32 {
@@ -159,6 +162,29 @@ fn pressed(button: i32) i32 {
     return wex.btnp(button) != 0;
 }
 
+fn approach(v: i32, target: i32, step: i32) i32 {
+    if (v < target) {
+        return v + step;
+    }
+
+    if (v > target) {
+        return v - step;
+    }
+
+    return v;
+}
+
+fn ring(cx: i32, cy: i32, r: i32, c: i32) void {
+    wex.pset(cx + r, cy, c);
+    wex.pset(cx - r, cy, c);
+    wex.pset(cx, cy + r, c);
+    wex.pset(cx, cy - r, c);
+    wex.pset(cx + r * 3 / 4, cy + r * 3 / 4, c);
+    wex.pset(cx - r * 3 / 4, cy + r * 3 / 4, c);
+    wex.pset(cx + r * 3 / 4, cy - r * 3 / 4, c);
+    wex.pset(cx - r * 3 / 4, cy - r * 3 / 4, c);
+}
+
 // ---- palette -------------------------------------------------------------
 //
 // Daylight 16 -- https://lospec.com/palette-list/daylight-16
@@ -166,23 +192,21 @@ fn pressed(button: i32) i32 {
 // 6 bronze, 7 rust, 8 clay, 9 amber, 10 sand, 11 olive gold,
 // 12 olive, 13 pale green, 14 sun yellow, 15 paper.
 
+var palette: [16]i32 = .{
+    0x272223, 0x513A3D, 0x7A6977, 0x878C87,
+    0x905B54, 0x6A422C, 0x996336, 0xB55B39,
+    0xC28462, 0xD58B39, 0xE7A76C, 0xB19E3F,
+    0x606B31, 0xB5C69A, 0xF8C65C, 0xF2D3AC,
+};
+
 fn set_palette() void {
-    wex.pal(0, 0x272223);
-    wex.pal(1, 0x513A3D);
-    wex.pal(2, 0x7A6977);
-    wex.pal(3, 0x878C87);
-    wex.pal(4, 0x905B54);
-    wex.pal(5, 0x6A422C);
-    wex.pal(6, 0x996336);
-    wex.pal(7, 0xB55B39);
-    wex.pal(8, 0xC28462);
-    wex.pal(9, 0xD58B39);
-    wex.pal(10, 0xE7A76C);
-    wex.pal(11, 0xB19E3F);
-    wex.pal(12, 0x606B31);
-    wex.pal(13, 0xB5C69A);
-    wex.pal(14, 0xF8C65C);
-    wex.pal(15, 0xF2D3AC);
+    var i = 0;
+
+    while (i < 16) {
+        wex.pal(i, palette[i]);
+
+        i += 1;
+    }
 }
 
 // ---- embers --------------------------------------------------------------
@@ -214,22 +238,8 @@ fn step_ember(i: i32) void {
     }
 
     if (pulse_t > 0 and dist2(embers[i].x, embers[i].y, px, py) < 96 * 96) {
-        if (embers[i].x < px) {
-            embers[i].x += 3;
-        }
-
-        if (embers[i].x > px) {
-            embers[i].x -= 3;
-        }
-
-        if (embers[i].y < py) {
-            embers[i].y += 3;
-        }
-
-        if (embers[i].y > py) {
-            embers[i].y -= 3;
-        }
-
+        embers[i].x = approach(embers[i].x, px, 3);
+        embers[i].y = approach(embers[i].y, py, 3);
         embers[i].x = std.clamp(embers[i].x, 3, 316);
     }
 
@@ -319,26 +329,10 @@ fn spark(seed: i32) void {
 // ---- moth ----------------------------------------------------------------
 
 fn move_moth() void {
-    var ax = 0;
-    var ay = 0;
+    var ax = held(wex.RIGHT) - held(wex.LEFT);
+    var ay = held(wex.DOWN) - held(wex.UP);
 
-    if (held(wex.LEFT) != 0) {
-        ax = -1;
-        mouse_on = 0;
-    }
-
-    if (held(wex.RIGHT) != 0) {
-        ax = 1;
-        mouse_on = 0;
-    }
-
-    if (held(wex.UP) != 0) {
-        ay = -1;
-        mouse_on = 0;
-    }
-
-    if (held(wex.DOWN) != 0) {
-        ay = 1;
+    if (ax != 0 or ay != 0) {
         mouse_on = 0;
     }
 
@@ -431,29 +425,11 @@ fn draw_moth() void {
     }
 
     if (pulse_t > 0) {
-        var r = 16 - pulse_t;
-
-        wex.pset(pulse_x + r, pulse_y, 11);
-        wex.pset(pulse_x - r, pulse_y, 11);
-        wex.pset(pulse_x, pulse_y + r, 11);
-        wex.pset(pulse_x, pulse_y - r, 11);
-        wex.pset(pulse_x + r * 3 / 4, pulse_y + r * 3 / 4, 11);
-        wex.pset(pulse_x - r * 3 / 4, pulse_y + r * 3 / 4, 11);
-        wex.pset(pulse_x + r * 3 / 4, pulse_y - r * 3 / 4, 11);
-        wex.pset(pulse_x - r * 3 / 4, pulse_y - r * 3 / 4, 11);
+        ring(pulse_x, pulse_y, 16 - pulse_t, 11);
     }
 
     if (gust_t > 0) {
-        var gr = 8 + (10 - gust_t);
-
-        wex.pset(px + gr, py, 3);
-        wex.pset(px - gr, py, 3);
-        wex.pset(px, py + gr, 3);
-        wex.pset(px, py - gr, 3);
-        wex.pset(px + gr * 3 / 4, py + gr * 3 / 4, 3);
-        wex.pset(px - gr * 3 / 4, py + gr * 3 / 4, 3);
-        wex.pset(px + gr * 3 / 4, py - gr * 3 / 4, 3);
-        wex.pset(px - gr * 3 / 4, py - gr * 3 / 4, 3);
+        ring(px, py, 8 + (10 - gust_t), 3);
     }
 
     var frame = (t / 4) % 4;
@@ -607,27 +583,11 @@ fn shadow_text(s: i32, x: i32, y: i32) void {
 }
 
 fn draw_digit(d: i32, x: i32, y: i32, c: i32) void {
-    if (d == 0) {
-        wex.text("0", x, y, c);
-    } else if (d == 1) {
-        wex.text("1", x, y, c);
-    } else if (d == 2) {
-        wex.text("2", x, y, c);
-    } else if (d == 3) {
-        wex.text("3", x, y, c);
-    } else if (d == 4) {
-        wex.text("4", x, y, c);
-    } else if (d == 5) {
-        wex.text("5", x, y, c);
-    } else if (d == 6) {
-        wex.text("6", x, y, c);
-    } else if (d == 7) {
-        wex.text("7", x, y, c);
-    } else if (d == 8) {
-        wex.text("8", x, y, c);
-    } else {
-        wex.text("9", x, y, c);
+    if (d < 0 or d > 9) {
+        return;
     }
+
+    wex.text(digit_glyphs[d], x, y, c);
 }
 
 fn draw_number(n: i32, x: i32, y: i32, c: i32) void {
@@ -730,6 +690,17 @@ export fn boot() void {
     moth_frames[1] = MOTH_MID;
     moth_frames[2] = MOTH_DOWN;
     moth_frames[3] = MOTH_MID;
+
+    digit_glyphs[0] = "0";
+    digit_glyphs[1] = "1";
+    digit_glyphs[2] = "2";
+    digit_glyphs[3] = "3";
+    digit_glyphs[4] = "4";
+    digit_glyphs[5] = "5";
+    digit_glyphs[6] = "6";
+    digit_glyphs[7] = "7";
+    digit_glyphs[8] = "8";
+    digit_glyphs[9] = "9";
 }
 
 export fn update() void {
