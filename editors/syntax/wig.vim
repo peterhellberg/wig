@@ -5,7 +5,7 @@ endif
 syntax clear
 
 syntax keyword wigKeyword const var fn export extern if else while
-      \ return break continue
+      \ return break continue struct
 syntax keyword wigBoolean true false
 syntax keyword wigOperator and or not
 syntax keyword wigType i32 u32 bool void
@@ -15,7 +15,7 @@ syntax match wigNumber /\<\d[0-9_]*\>/
 syntax region wigString start=/"/ skip=/\\"/ end=/"/
 syntax match wigComment /\/\/.*$/
 
-syntax match wigWex /\<wex\>/
+syntax match wigWex /\<\%(wex\|std\)\>/
 syntax match wigWexMember /\.\h\w*/
 
 highlight def link wigKeyword Keyword

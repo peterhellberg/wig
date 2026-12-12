@@ -1,6 +1,6 @@
 " Wig completion and signature helpers for Vim/Neovim.
 "
-" Keep s:wex and s:wex_signatures in sync with `wig builtins`.
+" Keep s:wex, s:std and their signature maps in sync with `wig builtins`.
 
 let s:wex = [
       \ 'wex.WIDTH',
@@ -25,6 +25,14 @@ let s:wex = [
       \ 'wex.mx(',
       \ 'wex.my(',
       \ 'wex.mbtn(',
+      \ ]
+
+let s:std = [
+      \ 'std.abs(',
+      \ 'std.min(',
+      \ 'std.max(',
+      \ 'std.clamp(',
+      \ 'std.mod(',
       \ ]
 
 let s:wex_signatures = {
@@ -52,6 +60,14 @@ let s:wex_signatures = {
       \ 'wex.mbtn': 'wex.mbtn(button: i32) i32',
       \ }
 
+let s:std_signatures = {
+      \ 'std.abs': 'std.abs(x: i32) i32',
+      \ 'std.min': 'std.min(a: i32, b: i32) i32',
+      \ 'std.max': 'std.max(a: i32, b: i32) i32',
+      \ 'std.clamp': 'std.clamp(v: i32, lo: i32, hi: i32) i32',
+      \ 'std.mod': 'std.mod(v: i32, n: i32) i32',
+      \ }
+
 function! wig#Complete(findstart, base) abort
   if a:findstart
     let line = getline('.')
@@ -64,7 +80,7 @@ function! wig#Complete(findstart, base) abort
   endif
 
   let matches = []
-  for item in s:wex
+  for item in s:wex + s:std
     if stridx(item, a:base) == 0
       call add(matches, item)
     endif
@@ -85,7 +101,7 @@ function! wig#Insert(key) abort
 
   if a:key ==# 'tab'
     let before = strpart(getline('.'), 0, col('.') - 1)
-    if before =~# 'wex\.\w*$'
+    if before =~# '\%(wex\|std\)\.\w*$'
       return "\<C-x>\<C-o>"
     endif
     return "\<Tab>"
@@ -148,6 +164,9 @@ endfunction
 function! wig#SignatureText() abort
   let word = s:WordUnderCursor()
   let sig = get(s:wex_signatures, word, '')
+  if empty(sig)
+    let sig = get(s:std_signatures, word, '')
+  endif
   if empty(sig)
     let sig = s:UserSignature(substitute(word, '^wex\.', '', ''))
   endif

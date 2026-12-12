@@ -519,7 +519,7 @@ test "struct initializers write field data" {
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 8) \"\\03\\00\\00\\00\\04\\00\\00\\00\\05\\00\\00\\00\\06\\00\\00\\00\")") != null);
 }
 
-test "editor completions match the wex API" {
+test "editor completions match the built-in APIs" {
     const alloc = std.testing.allocator;
     const vim_src = try std.Io.Dir.cwd().readFileAlloc(
         std.testing.io,
@@ -538,6 +538,13 @@ test "editor completions match the wex API" {
 
     for (builtin_consts) |c| {
         const needle = try std.fmt.allocPrint(alloc, "'wex.{s}", .{c.name});
+        defer alloc.free(needle);
+
+        try std.testing.expect(std.mem.indexOf(u8, vim_src, needle) != null);
+    }
+
+    for (std_api.builtins) |b| {
+        const needle = try std.fmt.allocPrint(alloc, "'std.{s}", .{b.name});
         defer alloc.free(needle);
 
         try std.testing.expect(std.mem.indexOf(u8, vim_src, needle) != null);
