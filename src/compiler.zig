@@ -670,6 +670,26 @@ pub const Compiler = struct {
             return;
         }
 
+        if (std.mem.eql(u8, member, "mod")) {
+            const v = try self.newTemp();
+            const n = try self.newTemp();
+
+            try self.emitExpr(args[0]);
+            try self.line("local.set {s}", .{v});
+            try self.emitExpr(args[1]);
+            try self.line("local.set {s}", .{n});
+
+            try self.line("local.get {s}", .{v});
+            try self.line("local.get {s}", .{n});
+            try self.line("i32.rem_s", .{});
+            try self.line("local.get {s}", .{n});
+            try self.line("i32.add", .{});
+            try self.line("local.get {s}", .{n});
+            try self.line("i32.rem_s", .{});
+
+            return;
+        }
+
         // clamp(v, lo, hi)
         const v = try self.newTemp();
         const lo = try self.newTemp();
