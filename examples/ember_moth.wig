@@ -96,16 +96,6 @@ fn tri(n: i32, period: i32) i32 {
     return period - 1 - p;
 }
 
-fn clamp(v: i32, lo: i32, hi: i32) i32 {
-    if (v < lo) {
-        return lo;
-    }
-    if (v > hi) {
-        return hi;
-    }
-    return v;
-}
-
 fn dist2(x0: i32, y0: i32, x1: i32, y1: i32) i32 {
     var dx = x0 - x1;
     var dy = y0 - y1;
@@ -158,7 +148,7 @@ fn step_ember(i: i32) void {
     embers[i].life -= 1;
     embers[i].y -= 1;
     embers[i].x += tri(embers[i].life + i * 17, 60) / 12 - 2;
-    embers[i].x = clamp(embers[i].x, 3, 316);
+    embers[i].x = std.clamp(embers[i].x, 3, 316);
     if (embers[i].y < 18) {
         embers[i].life = 0;
     }
@@ -168,7 +158,7 @@ fn step_ember(i: i32) void {
         radius = 20;
     }
     if (dist2(embers[i].x, embers[i].y, px, py) < radius * radius) {
-        fire = clamp(fire + 8, 5, 100);
+        fire = std.clamp(fire + 8, 5, 100);
         flare = 8;
         dawn += 4;
         pulse_x = embers[i].x;
@@ -214,7 +204,7 @@ fn spark(seed: i32) void {
 
     if (inv == 0 and dist2(sx, sy, px, py) < 64) {
         inv = 40;
-        fire = clamp(fire - 4, 5, 100);
+        fire = std.clamp(fire - 4, 5, 100);
         if (px < sx) {
             pvx = -3;
         } else {
@@ -288,10 +278,10 @@ fn move_moth() void {
     pvy += ay * 2;
     pvx = pvx * 7 / 8;
     pvy = pvy * 7 / 8;
-    pvx = clamp(pvx, -5, 5);
-    pvy = clamp(pvy, -5, 5);
-    px = clamp(px + pvx, 8, 312);
-    py = clamp(py + pvy, 20, 168);
+    pvx = std.clamp(pvx, -5, 5);
+    pvy = std.clamp(pvy, -5, 5);
+    px = std.clamp(px + pvx, 8, 312);
+    py = std.clamp(py + pvy, 20, 168);
 
     if (px == 8 or px == 312) {
         pvx = 0;
