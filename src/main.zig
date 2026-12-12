@@ -12,6 +12,7 @@ const Parser = parser.Parser;
 const Compiler = compiler.Compiler;
 const Compiled = compiler.Compiled;
 const builtins = wex_api.builtins;
+const std_api = @import("std_api.zig");
 const builtin_consts = wex_api.builtin_consts;
 
 // ---------------------------------------------------------------------------
@@ -71,7 +72,7 @@ fn usage() void {
         \\
         \\  check     parse and compile without writing a file
         \\  run       compile and run the cart
-        \\  builtins  print the wex API
+        \\  builtins  print the built-in APIs
         \\  init      create name.wig with a starter cart
         \\
     , .{});
@@ -184,6 +185,18 @@ fn printBuiltins(alloc: Allocator, io: std.Io) !void {
 
     for (builtins) |b| {
         try appendFmt(&out, alloc, "wex.{s}(", .{b.name});
+
+        for (b.params, 0..) |_, idx| {
+            if (idx > 0) try out.appendSlice(alloc, ", ");
+
+            try out.appendSlice(alloc, "i32");
+        }
+
+        try out.appendSlice(alloc, if (b.ret == .void) ") void\n" else ") i32\n");
+    }
+
+    for (std_api.builtins) |b| {
+        try appendFmt(&out, alloc, "std.{s}(", .{b.name});
 
         for (b.params, 0..) |_, idx| {
             if (idx > 0) try out.appendSlice(alloc, ", ");

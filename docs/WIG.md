@@ -394,7 +394,10 @@ std.max(a, b)
 std.clamp(v, lo, hi)
 ```
 
-`std.clamp` returns `v` limited to the range `lo..hi`.
+`std.clamp` returns `v` limited to the range `lo..hi` and requires `lo <= hi`.
+`std.abs` of the most negative `i32` returns that value unchanged, because its
+true magnitude does not fit in `i32`. The helpers are listed by `wig builtins`
+together with the wex API.
 
 ## 7. Scopes and name resolution
 
