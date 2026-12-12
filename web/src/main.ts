@@ -367,10 +367,11 @@ async function boot(): Promise<void> {
   setStatus("Downloading the Wig toolchain…");
 
   const wig = new Uint8Array(await (await get("tools/bin/wig")).arrayBuffer());
-  const [bounce, tour, smoke, language] = await Promise.all([
+  const [bounce, tour, smoke, ember, language] = await Promise.all([
     get("examples/bounce.wig").then((response) => response.text()),
     get("examples/tour.wig").then((response) => response.text()),
     get("examples/smoke.wig").then((response) => response.text()),
+    get("examples/ember_moth.wig").then((response) => response.text()),
     get("docs/WIG.md").then((response) => response.text()),
   ]);
   const work = new MemoryFs({
@@ -380,6 +381,7 @@ async function boot(): Promise<void> {
     "bounce.wig": bounce,
     "tour.wig": tour,
     "smoke.wig": smoke,
+    "ember_moth.wig": ember,
     "WIG.md": language,
   });
 
