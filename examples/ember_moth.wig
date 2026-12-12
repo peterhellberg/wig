@@ -570,6 +570,10 @@ fn draw_world() void {
 
     draw_horizon();
     draw_garden();
+    spark(0);
+    spark(1);
+    spark(2);
+    spark(3);
     draw_fire();
 
     var i = 0;
@@ -580,10 +584,6 @@ fn draw_world() void {
         i += 1;
     }
 
-    spark(0);
-    spark(1);
-    spark(2);
-    spark(3);
     draw_moth();
 
     if (dawn_t > 0) {
