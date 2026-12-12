@@ -356,7 +356,9 @@ fn draw_sky() void {
 
     wex.circ(270, 32, 11, 13);
     wex.circ(274, 30, 10, 0);
+}
 
+fn draw_horizon() void {
     wex.tri(0, 150, 90, 108, 180, 150, 1);
     wex.tri(120, 150, 220, 116, 320, 150, 1);
     wex.rect(0, 150, 320, 30, 1);
@@ -421,7 +423,12 @@ fn draw_fire() void {
 
 fn draw_world() void {
     wex.cls(0);
-    draw_sky();
+    if (dawn_t > 0) {
+        draw_dawn_sky();
+    } else {
+        draw_sky();
+    }
+    draw_horizon();
     draw_garden();
     draw_fire();
     var i = 0;
@@ -434,6 +441,9 @@ fn draw_world() void {
     spark(2);
     spark(3);
     draw_moth();
+    if (dawn_t > 0) {
+        draw_dawn_text();
+    }
 }
 
 fn draw_digit(d: i32, x: i32, y: i32, c: i32) void {
@@ -495,7 +505,7 @@ fn draw_hud() void {
     }
 }
 
-fn draw_dawn() void {
+fn draw_dawn_sky() void {
     var p = dawn_t;
     if (p <= 0) {
         return;
@@ -524,8 +534,10 @@ fn draw_dawn() void {
     wex.line(160, sy, 160 - len, sy + len, 11);
     wex.line(160, sy, 160 + len, sy - len, 11);
     wex.line(160, sy, 160 - len, sy - len, 11);
+}
 
-    if (p > 60) {
+fn draw_dawn_text() void {
+    if (dawn_t > 60) {
         wex.text("DAWN", 136, 90, 15);
     }
 }
@@ -554,7 +566,6 @@ export fn update() void {
             }
         }
         draw_world();
-        draw_dawn();
         return;
     }
 
