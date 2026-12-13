@@ -240,7 +240,8 @@ h1 {
   visibility: hidden;
 }
 
-.terminal-panel:focus-within {
+.terminal-panel:focus-within,
+.screen-panel:focus-within {
   border-color: var(--green);
   box-shadow: 0 0 0 2px var(--tint-green);
 }
@@ -289,28 +290,16 @@ h1 {
 }
 
 .screen-wrap {
-  display: grid;
-  place-items: center;
-  padding: 12px;
-  background: #101010;
+  background: #000;
 }
 
 #screen {
   display: block;
   width: 100%;
-  max-width: 480px;
   aspect-ratio: 16 / 9;
-  border: 1px solid var(--border);
-  border-radius: 8px;
   background: #000;
   image-rendering: pixelated;
   outline: none;
-}
-
-#screen:focus-visible {
-  border-color: var(--green);
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
 }
 
 #screen:fullscreen {
