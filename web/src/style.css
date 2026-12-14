@@ -227,6 +227,10 @@ h1 {
 }
 
 #terminal {
+  /* FitAddon measures this element's height, which is the border box under
+     border-box sizing; content-box keeps the padding out of that number so the
+     last row is not clipped by the panel outline. */
+  box-sizing: content-box;
   height: clamp(320px, calc(100dvh - 380px), 760px);
   min-height: 320px;
   padding: 10px;
