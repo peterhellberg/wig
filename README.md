@@ -74,13 +74,13 @@ wig builtins
 
 | Command | Purpose |
 | --- | --- |
-| `wig game.wig -o game.wasm` | Compile a cart |
-| `wig game.wig` | Compile to `game.wasm` |
-| `wig game.wig -o game.wasm --wat game.wat` | Also write WAT |
-| `wig game.wig -o game.wasm --print-wat` | Print WAT to stderr |
-| `wig check game.wig` | Parse and compile without writing output |
-| `wig run game.wig` | Compile and run the cart |
-| `wig game.wasm` | Run a compiled cart |
+| `wig cart.wig -o cart.wasm` | Compile a cart |
+| `wig cart.wig` | Compile to `cart.wasm` |
+| `wig cart.wig -o cart.wasm --wat cart.wat` | Also write WAT |
+| `wig cart.wig -o cart.wasm --print-wat` | Print WAT to stderr |
+| `wig check cart.wig` | Parse and compile without writing output |
+| `wig run cart.wig` | Compile and run the cart |
+| `wig cart.wasm` | Run a compiled cart |
 | `wig builtins` | Print wex and std functions and constants |
 | `wig init mygame` | Create `mygame.wig` from the starter cart |
 

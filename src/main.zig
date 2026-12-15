@@ -62,9 +62,9 @@ const starter_cart =
 
 fn usage() void {
     std.debug.print(
-        \\usage: wig input.wig [-o output.wasm] [--wat output.wat] [--print-wat]
-        \\       wig check input.wig
-        \\       wig run input.wig
+        \\usage: wig cart.wig [-o cart.wasm] [--wat cart.wat] [--print-wat]
+        \\       wig check cart.wig
+        \\       wig run cart.wig
         \\       wig builtins
         \\       wig init path
         \\
