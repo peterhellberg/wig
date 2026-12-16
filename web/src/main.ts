@@ -464,6 +464,15 @@ async function boot(): Promise<void> {
     "export LS_COLORS='di=01;34:ln=01;36:ex=01;32'\n",
   );
   await pty.write("alias ls='ls --color=auto'\n");
+  // BusyBox vi only reads ~/.exrc if it is not group/world writable.
+  await pty.write(`cat > ~/.exrc <<'EOF'
+set tabstop=4
+set expandtab
+set autoindent
+set showmatch
+EOF
+chmod 600 ~/.exrc
+`);
   // The host runs carts here, so `wig run` is just `run`.
   await pty.write(
     'wig() { case "$1" in run) shift; run "$@" ;; *) command wig "$@" ;; esac; }\n',
