@@ -752,17 +752,335 @@ test "extern functions are imported when called" {
     const out = try compileForTest(arena.allocator(),
         \\extern fn tone(freq: i32) void;
         \\extern "console" fn clear(color: i32) void;
+        \\extern "audio" fn level(channel: i32) i32;
         \\extern fn unused() void;
-        \\export fn f() void {
+        \\extern "audio" fn unused_custom() void;
+        \\export fn f() i32 {
         \\    tone(440);
         \\    clear(7);
+        \\    return level(1);
         \\}
     );
 
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(import \"env\" \"tone\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(import \"console\" \"clear\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(import \"audio\" \"level\" (func $ext_level (param i32) (result i32)))") != null);
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "unused") == null);
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $ext_tone") != null);
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $ext_clear") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $ext_level") != null);
     try std.testing.expect(std.mem.indexOf(u8, out.wasm, "console") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wasm, "audio") != null);
+}
+
+test "operators, compound assignments and annotations compile" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\const N = 3;
+        \\const Ember = struct {
+        \\    x: i32,
+        \\    y: i32,
+        \\};
+        \\var arr: [N]i32 = .{ 1, 2, 3, };
+        \\var embers: [2]Ember = .{
+        \\    .{ .x = 4, .y = 5, },
+        \\    .{ .x = 6, .y = 7, },
+        \\};
+        \\var total: i32 = 0;
+        \\fn helper(a: i32, b: i32,) : i32 {
+        \\    return a / b + a % b;
+        \\}
+        \\const helper_value = 1;
+        \\fn helper_value() i32 { return 2; }
+        \\export fn f(a: u32, b: bool,) : u32 {
+        \\    var x: i32 = helper(a, b,);
+        \\    var zero;
+        \\    x += 3;
+        \\    x -= 1;
+        \\    x *= 2;
+        \\    x /= 2;
+        \\    arr[1] += 4;
+        \\    embers[1].x -= 2;
+        \\    total = x;
+        \\    if a == b { x = 1; } else if (a != b && a <= b) { x = 2; } else if (a > b || a >= b) { x = 3; } else { x = not !false; }
+        \\    while x > 0 {
+        \\        x -= 1;
+        \\        if (x == 2) { continue; }
+        \\        if (x == 1) { break; }
+        \\        { var x: i32 = 9; total += x; }
+        \\        ;
+        \\    }
+        \\    return -x + total + arr[0] + embers[0].y + zero + helper_value() + helper_value;
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.div_s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.rem_s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.mul") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.le_s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.gt_s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.ge_s") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.eq") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.ne") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.eqz") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $fn_helper") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $fn_helper_value") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(func $fn_f (export \"f\") (param $p0 i32) (param $p1 i32) (result i32)") != null);
+    try std.testing.expect(std.mem.startsWith(u8, out.wasm, "\x00asm\x01\x00\x00\x00"));
+}
+
+test "constant evaluation covers logical, comparison and remainder operators" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\const A = not 0;
+        \\const B = !5;
+        \\const C = 1 and 2;
+        \\const D = 0 or 7;
+        \\const E = -7 / 2;
+        \\const F = -7 % 2;
+        \\const G = (-2147483648) % -1;
+        \\const H = 3 <= 3;
+        \\const I = 3 >= 4;
+        \\const J = 3 != 4;
+        \\const K = 3 == 4;
+        \\var a: i32 = A;
+        \\var b: i32 = B;
+        \\var c: i32 = C;
+        \\var d: i32 = D;
+        \\var e: i32 = E;
+        \\var f: i32 = F;
+        \\var g: i32 = G;
+        \\var h: i32 = H;
+        \\var i: i32 = I;
+        \\var j: i32 = J;
+        \\var k: i32 = K;
+        \\export fn f() i32 { return a + b + c + d + e + f + g + h + i + j + k; }
+    );
+
+    const expected = [_]struct { name: []const u8, value: i64 }{
+        .{ .name = "a", .value = 1 },
+        .{ .name = "b", .value = 0 },
+        .{ .name = "c", .value = 1 },
+        .{ .name = "d", .value = 1 },
+        .{ .name = "e", .value = -3 },
+        .{ .name = "f", .value = -1 },
+        .{ .name = "g", .value = 0 },
+        .{ .name = "h", .value = 1 },
+        .{ .name = "i", .value = 0 },
+        .{ .name = "j", .value = 1 },
+        .{ .name = "k", .value = 0 },
+    };
+
+    const alloc = arena.allocator();
+
+    for (expected) |item| {
+        const needle = try std.fmt.allocPrint(alloc, "(global $gl_{s} (mut i32) (i32.const {d}))", .{ item.name, item.value });
+
+        try std.testing.expect(std.mem.indexOf(u8, out.wat, needle) != null);
+    }
+}
+
+test "string escapes and non-ASCII bytes are encoded safely" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\export fn f() void {
+        \\    wex.text("A\t\r\0\\\"\x41é", 0, 0, 1);
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 0) \"A\\09\\0d\\00\\5c\\22A\\c3\\a9\\00\")") != null);
+
+    const raw = [_]u8{ 'A', 9, 13, 0, '\\', '"', 'A', 0xC3, 0xA9, 0 };
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wasm, &raw) != null);
+}
+
+test "wat escapes custom import module strings" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\extern "a\"b\\c" fn q() void;
+        \\export fn f() void { q(); }
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(import \"a\\22b\\5cc\" \"q\" (func $ext_q))") != null);
+}
+
+test "forward calls, recursion, void returns and fallthrough" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\export fn even(n: i32) i32 {
+        \\    if (n == 0) { return 1; }
+        \\    return odd(n - 1);
+        \\}
+        \\fn odd(n: i32) i32 {
+        \\    if (n == 0) { return 0; }
+        \\    return even(n - 1);
+        \\}
+        \\export fn stop(flag: i32) void {
+        \\    if (flag != 0) { return; }
+        \\}
+        \\export fn fallthrough() i32 { }
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $fn_odd") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $fn_even") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(func $fn_stop (export \"stop\") (param $p0 i32)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(func $fn_fallthrough (export \"fallthrough\") (result i32)\n    unreachable\n  )") != null);
+}
+
+test "cli parses commands, options and rejects bad usage" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var ctx = Ctx{ .alloc = arena.allocator(), .path = "wig", .quiet = true };
+
+    const check_args = [_][:0]const u8{ "wig", "check", "cart.wig" };
+    const check = try parseArgs(&ctx, &check_args);
+
+    try std.testing.expectEqual(Command.check, check.command);
+    try std.testing.expectEqualStrings("cart.wig", check.input);
+
+    const run_args = [_][:0]const u8{ "wig", "run", "cart.wasm" };
+    const run_opts = try parseArgs(&ctx, &run_args);
+
+    try std.testing.expectEqual(Command.run, run_opts.command);
+    try std.testing.expectEqualStrings("cart.wasm", run_opts.input);
+
+    const init_args = [_][:0]const u8{ "wig", "init", "carts/demo" };
+    const init_opts = try parseArgs(&ctx, &init_args);
+
+    try std.testing.expectEqual(Command.init, init_opts.command);
+    try std.testing.expectEqualStrings("carts/demo", init_opts.input);
+
+    const builtins_args = [_][:0]const u8{ "wig", "builtins" };
+    const builtins_opts = try parseArgs(&ctx, &builtins_args);
+
+    try std.testing.expectEqual(Command.builtins, builtins_opts.command);
+
+    const option_args = [_][:0]const u8{ "wig", "cart.wig", "-o", "out.wasm", "--wat", "out.wat", "--print-wat" };
+    const opts = try parseArgs(&ctx, &option_args);
+
+    try std.testing.expectEqual(Command.compile, opts.command);
+    try std.testing.expectEqualStrings("cart.wig", opts.input);
+    try std.testing.expectEqualStrings("out.wasm", opts.output.?);
+    try std.testing.expectEqualStrings("out.wat", opts.wat.?);
+    try std.testing.expect(opts.print_wat);
+
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "check" }));
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "run" }));
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "init" }));
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "builtins", "extra" }));
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "check", "a", "b" }));
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "run", "a", "b" }));
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "init", "a", "b" }));
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "cart.wig", "-o" }));
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "cart.wig", "--wat" }));
+    try std.testing.expectError(error.Compile, parseArgs(&ctx, &[_][:0]const u8{ "wig", "cart.wig", "--nope" }));
+}
+
+test "invalid programs are rejected" {
+    const cases = [_][]const u8{
+        "wat",
+        "export fn f() void {",
+        "export fn f() void { var x = 1 }",
+        "fn f(a: void) void {}",
+        "const S = struct { x: void, };",
+        "export fn f() void { var a: [2]i32; }",
+        "const S = struct { x: i32, }; export fn f() void { var s: S; }",
+        "export fn f() nope {}",
+        "export fn f() i32 { return nope; }",
+        "export fn f() i32 { return nope(); }",
+        "export fn f() i32 { return std.nope(1); }",
+        "export fn f() i32 { return std.abs; }",
+        "export fn f() i32 { return std.abs(1, 2); }",
+        "export fn f() void { wex.nope(); }",
+        "export fn f() i32 { return wex.NOPE; }",
+        "export fn f() void { wex.cls(); }",
+        "fn g(a: i32) void {} export fn f() void { g(); }",
+        "extern fn e(a: i32) void; export fn f() void { e(); }",
+        "fn f(a: i32, a: i32) void {}",
+        "export fn f() void { var x: i32 = 1; var x: i32 = 2; }",
+        "const A = 1; const A = 2;",
+        "const S = struct { x: i32, }; const S = struct { y: i32, };",
+        "const A = 1; const A = struct { x: i32, };",
+        "const A = struct { x: i32, }; const A = 1;",
+        "var x: i32 = 0; var x: i32 = 0;",
+        "const x = 1; var x: i32 = 0;",
+        "const S = struct { x: i32, }; var S: i32 = 0;",
+        "fn f() void {} fn f() void {}",
+        "extern fn f() void; extern fn f() void;",
+        "extern fn f() void; fn f() void {}",
+        "const S = struct { x: i32, x: i32, };",
+        "const S = struct { };",
+        "const C = 1; export fn f() void { C = 2; }",
+        "var a: [2]i32; export fn f() void { a = 1; }",
+        "const S = struct { x: i32, }; var s: S; export fn f() void { s = 1; }",
+        "var x: i32; export fn f() i32 { return x[0]; }",
+        "var x: i32; export fn f() i32 { return x.y; }",
+        "const S = struct { x: i32, }; var s: S; export fn f() i32 { return s.y; }",
+        "const S = struct { x: i32, }; var a: [2]S; export fn f() i32 { return a[0]; }",
+        "const S = struct { x: i32, }; var a: [2]S; export fn f() void { a[0] = 1; }",
+        "var a: [2]i32; export fn f() i32 { return a[0].x; }",
+        "export fn f() i32 { return v(); } extern fn v() void;",
+        "extern fn v() void; export fn f() void { var x = v(); }",
+        "extern fn v() void; export fn f() void { if (v()) {} }",
+        "extern fn v() void; export fn f() void { wex.cls(v()); }",
+        "export fn f() void { return 1; }",
+        "export fn f() i32 { return; }",
+        "export fn f() void { break; }",
+        "export fn f() void { continue; }",
+        "const A = B; const B = 1;",
+        "const S = \"x\"; const A = S + 1;",
+        "const A = 1 / 0;",
+        "const A = 1 % 0;",
+        "const A = 2147483648 + 0;",
+        "var x: i32 = 2147483648;",
+        "var x: i32 = f(); fn f() i32 { return 1; }",
+        "var x: i32 = y; var y: i32 = 1;",
+        "const A = .{ 256 };",
+        "const A = .{ -1 };",
+        "const S = \"x\"; const A = .{ S };",
+        "var a: [2]i32 = .{ 1 };",
+        "var a: [2]i32 = .{ 1, 2, 3 };",
+        "var a: [2]i32 = 1;",
+        "var a: [0]i32;",
+        "var a: [-1]i32;",
+        "var a: [16385]i32;",
+        "var a: [16384]i32; var b: [1]i32;",
+        "var a: [2]i32 = .{ 1, 2147483648 };",
+        "var a: [16384]i32; export fn f() void { wex.text(\"x\", 0, 0, 1); }",
+        "var s: S;",
+        "const S = struct { x: i32, y: i32, }; var s: S = .{ .x = 1 };",
+        "const S = struct { x: i32, }; var s: S = .{ .x = 1, .x = 2 };",
+        "const S = struct { x: i32, }; var s: S = .{ .x = 1, .z = 2 };",
+        "const S = struct { x: i32, }; var s: S = 1;",
+        "const S = struct { x: i32, }; var a: [1]S = .{ 1 };",
+        "const S = struct { x: i32, }; var a: [2]S = .{ .{ .x = 1 }, };",
+        "export fn memory() void { wex.text(\"x\", 0, 0, 1); }",
+    };
+
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    for (cases, 0..) |src, idx| {
+        const result = compileForTestQuiet(arena.allocator(), src);
+
+        if (result) |_| {
+            std.debug.print("case {d} unexpectedly compiled: {s}\n", .{ idx, src });
+
+            return error.TestUnexpectedResult;
+        } else |err| {
+            try std.testing.expectEqual(error.Compile, err);
+        }
+    }
 }

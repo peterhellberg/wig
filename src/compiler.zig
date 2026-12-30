@@ -1367,7 +1367,9 @@ pub const Compiler = struct {
                 .func => |f| {
                     if (!f.extern_ or !self.used_externs.contains(f.name)) continue;
 
-                    try appendFmt(&module, self.ctx.alloc, "  (import \"{s}\" \"{s}\" (func $ext_{s}", .{ f.import_module, f.name, f.name });
+                    try module.appendSlice(self.ctx.alloc, "  (import ");
+                    try appendWatString(&module, self.ctx.alloc, f.import_module, false);
+                    try appendFmt(&module, self.ctx.alloc, " \"{s}\" (func $ext_{s}", .{ f.name, f.name });
 
                     for (f.params) |_| try module.appendSlice(self.ctx.alloc, " (param i32)");
 

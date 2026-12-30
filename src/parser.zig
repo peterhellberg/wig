@@ -717,3 +717,32 @@ test "parses precedence and trailing commas" {
         else => return error.TestUnexpectedResult,
     }
 }
+
+test "accepts trailing commas in declarations and literals" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var ctx = Ctx{ .alloc = arena.allocator(), .path = "test.wig" };
+
+    const lexer = @import("lexer.zig");
+
+    var lex = lexer.Lexer{
+        .ctx = &ctx,
+        .src =
+        \\const S = struct { x: i32, y: i32, };
+        \\var p: S = .{ .x = 1, .y = 2, };
+        \\extern fn e(a: i32,);
+        \\fn f(a: i32,) i32 { return a; }
+        \\export fn g() i32 { return f(1,); }
+        \\var b: i32 = .{ 1, 2, };
+        ,
+    };
+
+    const toks = try lex.tokenize();
+
+    var parser = Parser{ .ctx = &ctx, .toks = toks };
+
+    const program = try parser.parseProgram();
+
+    try std.testing.expectEqual(@as(usize, 6), program.len);
+}

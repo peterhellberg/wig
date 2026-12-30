@@ -293,3 +293,50 @@ test "tokenizes comments, numbers, symbols and strings" {
     try std.testing.expectEqualStrings("A\nBC", toks[7].str);
     try std.testing.expect(toks[8].kind == .eof);
 }
+
+test "decodes string escapes and integer bases" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var ctx = Ctx{ .alloc = arena.allocator(), .path = "test.wig" };
+    var lex = Lexer{
+        .ctx = &ctx,
+        .src =
+        \\"\t\r\0\\\"" 1_2 0xdead_BEEF 0XfF "é"
+        ,
+    };
+
+    const toks = try lex.tokenize();
+
+    try std.testing.expectEqualSlices(u8, &.{ '\t', '\r', 0, '\\', '"' }, toks[0].str);
+    try std.testing.expectEqual(@as(i64, 12), toks[1].value);
+    try std.testing.expectEqual(@as(i64, 0xdeadbeef), toks[2].value);
+    try std.testing.expectEqual(@as(i64, 255), toks[3].value);
+    try std.testing.expectEqualSlices(u8, &.{ 0xC3, 0xA9 }, toks[4].str);
+    try std.testing.expect(toks[5].kind == .eof);
+}
+
+test "rejects malformed literals and strings" {
+    const cases = [_][]const u8{
+        "0x",
+        "0x_",
+        "0xG",
+        "99999999999999999999",
+        "0xFFFFFFFFFFFFFFFFF",
+        "\"\\q\"",
+        "\"\\x4\"",
+        "\"unterminated",
+        "\"a\nb\"",
+        "é",
+    };
+
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    for (cases) |src| {
+        var ctx = Ctx{ .alloc = arena.allocator(), .path = "test.wig", .quiet = true };
+        var lex = Lexer{ .ctx = &ctx, .src = src };
+
+        try std.testing.expectError(error.Compile, lex.tokenize());
+    }
+}
