@@ -33,7 +33,7 @@ endef
 
 .PHONY: all build install wii test clean fmt
 .PHONY: release release-linux release-wii release-windows release-macos
-.PHONY: web web-deps
+.PHONY: web web-dev web-assets web-deps
 
 all: build
 
@@ -97,9 +97,9 @@ clean:
 web-deps:
 	cd $(WEB_DIR) && npm ci --no-audit --no-fund
 
-# Build the browser playground: the Linux guest image, an aarch64 Wig binary
-# to run inside it and the Vite bundle.
-web: web-deps
+# The Linux guest image, an aarch64 Wig binary to run inside it, examples and
+# docs that the Vite dev server and production build both serve.
+web-assets: web-deps
 	@mkdir -p "$(WEB_PUBLIC)/tools" "$(WEB_PUBLIC)/distros" "$(WEB_PUBLIC)/examples" "$(WEB_PUBLIC)/docs"
 	$(ZIG) build -Dtarget=aarch64-linux-musl -Doptimize=ReleaseFast -Dstrip=true \
 		--prefix "$(CURDIR)/$(WEB_PUBLIC)/tools"
@@ -114,7 +114,14 @@ web: web-deps
 	}
 	@cp examples/*.wig "$(WEB_PUBLIC)/examples/"
 	@cp docs/WIG.md "$(WEB_PUBLIC)/docs/"
+
+# Build the browser playground.
+web: web-assets
 	cd $(WEB_DIR) && npm run build
+
+# Run the browser playground locally with Vite.
+web-dev: web-assets
+	cd $(WEB_DIR) && npm run dev
 
 release-linux:
 	@echo "==> Linux release"

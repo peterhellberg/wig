@@ -218,6 +218,7 @@ header clears the saved files. In the guest, `download <file>` saves a file
 under `/home/user/wig` to the browser's downloads.
 
 - `make web-deps` installs the npm dependencies
+- `make web-dev` runs the playground locally with Vite
 - `make web` builds the complete static site
 
 The site is deployed to
@@ -254,6 +255,7 @@ The result is written to `zig-out/wii/bin/wig`.
 | `make test` | Run unit tests and check the examples |
 | `make fmt` | Run `wzl -w`, then `zig fmt` |
 | `make web` | Build the static docs and browser playground |
+| `make web-dev` | Run the browser playground locally with Vite |
 | `make web-deps` | Install the web dependencies |
 | `make release` | Build Linux, Wii, Windows and macOS release archives |
 | `make release-linux` | Build the Linux archive |
