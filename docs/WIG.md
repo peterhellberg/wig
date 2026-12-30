@@ -1,8 +1,9 @@
 # The Wig Language
 
 Wig is a small, Zig-like language for writing carts for the `wex` fantasy
-console. It is deliberately limited: every value is a 32-bit integer, there are
-no user-defined types, and the wex host API is available without declarations.
+console. It is deliberately limited: every value is a 32-bit integer, structs
+only describe global storage, and the wex host API is available without
+declarations.
 
 The reference implementation lives under `src/` (the CLI entry point is
 `main.zig`). It lowers Wig to WAT
@@ -33,7 +34,7 @@ used as identifiers:
 
 ```text
 const var fn export extern if else while return break continue
-true false and or not wex
+true false and or not wex std struct
 ```
 
 Type names such as `i32` are contextual, not reserved.
@@ -70,7 +71,7 @@ data segment.
 ### 2.4 Operators and punctuation
 
 ```text
-( ) { } : ; , = + - * / % < > !
+( ) { } [ ] : ; , . = + - * / % < > !
 == != <= >= && || += -= *= /=
 ```
 
@@ -91,7 +92,7 @@ A program consists of top-level items:
 
 ```ebnf
 program = { item } ;
-item    = const_decl | global_var | function ;
+item    = const_decl | struct_decl | global_var | function ;
 ```
 
 At least one function is normally required for a useful cart.
@@ -106,7 +107,7 @@ const MASK: i32 = 0xFF;
 Constants are evaluated at compile time in source order. A constant
 initializer may use integer literals, earlier constants, `wex` constants and
 constant operators. It may also be a string or byte literal; such a constant
-evaluates to its memory address when used. Forward references to later
+evaluates to its memory address when used. Forward references between
 constants are not supported.
 
 Top-level constants are compile-time values; they do not occupy WebAssembly
@@ -131,7 +132,7 @@ past the end traps. Array globals live in the cart's linear memory, and the
 array length must be between 1 and 16384.
 
 An `i32` array can be initialized with a Zig-style list of exactly `N` constant
-elements; omitted initializers start at zero:
+elements; without an initializer all elements start at zero:
 
 ```wig
 var speeds: [4]i32 = .{ 1, 2, 3, 5 };
@@ -257,9 +258,9 @@ x *= 3;
 x /= 2;
 ```
 
-The target must be a single identifier naming a mutable local or global.
-Assignment to a constant is an error. There is no `%=` compound assignment and
-no assignment expression.
+The target may be a mutable local or global, an indexed array element or a
+struct field (`a[i] = 1`, `solo.x += 2`). Assignment to a constant is an error.
+There is no `%=` compound assignment and no assignment expression.
 
 ### 5.3 `if`
 
@@ -471,10 +472,10 @@ wex function and constant.
 ## 9. Memory and strings
 
 A Wig module gets one 64 KiB WebAssembly memory page when it uses linear
-memory: strings, byte literals, arrays or structs. String and byte-literal data
-starts at offset `0` and is NUL-terminated; identical entries are deduplicated.
-Global array and struct storage is reserved in the same memory. The total must
-fit within 64 KiB.
+memory: strings, byte literals, arrays or structs. Global array and struct
+storage is reserved first, starting at offset `0`; string and byte-literal data
+follows it, is NUL-terminated, and identical entries are deduplicated. The
+total must fit within 64 KiB.
 
 There are no slices, general pointers or array locals in the language itself.
 String and byte literals are the only expressions that evaluate to a memory
@@ -700,7 +701,7 @@ Wig intentionally has no:
 
 - floating-point values
 - enums, unions or general user-defined types (structs are limited to `i32`-field globals)
-- slices or general pointers; arrays are limited to fixed-size `i32` globals
+- slices or general pointers; arrays are limited to fixed-size globals of `i32` or structs
 - string variables or string operations beyond literals
 - `for`, `switch`, `match`, `defer`, `comptime`, exceptions or generics
 - bitwise operators or shifts
