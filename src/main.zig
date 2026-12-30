@@ -19,7 +19,7 @@ const builtin_consts = wex_api.builtin_consts;
 // Driver
 // ---------------------------------------------------------------------------
 
-const Command = enum { compile, check, run, builtins, init };
+const Command = enum { compile, check, run, builtins, init, help };
 
 const Options = struct {
     command: Command = .compile,
@@ -60,7 +60,9 @@ const starter_cart =
     \\
 ;
 
-fn usage() void {
+fn usage(ctx: *Ctx) void {
+    if (ctx.quiet) return;
+
     std.debug.print(
         \\usage: wig cart.wig [-o cart.wasm] [--wat cart.wat] [--print-wat]
         \\       wig check cart.wig
@@ -80,7 +82,7 @@ fn usage() void {
 
 fn parseArgs(ctx: *Ctx, args: []const [:0]const u8) !Options {
     if (args.len < 2) {
-        usage();
+        usage(ctx);
 
         return error.Usage;
     }
@@ -116,9 +118,9 @@ fn parseArgs(ctx: *Ctx, args: []const [:0]const u8) !Options {
     }
 
     if (std.mem.eql(u8, args[1], "-h") or std.mem.eql(u8, args[1], "--help")) {
-        usage();
+        usage(ctx);
 
-        return error.Usage;
+        return .{ .command = .help };
     }
 
     var opts: Options = .{ .input = args[1] };
@@ -142,9 +144,9 @@ fn parseArgs(ctx: *Ctx, args: []const [:0]const u8) !Options {
         } else if (std.mem.eql(u8, arg, "--print-wat")) {
             opts.print_wat = true;
         } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
-            usage();
+            usage(ctx);
 
-            return error.Usage;
+            return .{ .command = .help };
         } else {
             return ctx.fail(null, "unknown argument '{s}'", .{arg});
         }
@@ -262,10 +264,9 @@ fn run(init: std.process.Init) !void {
 
     var ctx = Ctx{ .alloc = alloc, .path = "wig" };
 
-    const opts = parseArgs(&ctx, args) catch |err| switch (err) {
-        error.Usage => return,
-        else => return err,
-    };
+    const opts = try parseArgs(&ctx, args);
+
+    if (opts.command == .help) return;
 
     if (opts.command == .init) {
         const path = if (std.mem.endsWith(u8, opts.input, ".wig"))
@@ -354,7 +355,7 @@ fn run(init: std.process.Init) !void {
 
 pub fn main(init: std.process.Init) void {
     run(init) catch |err| switch (err) {
-        error.Usage => std.process.exit(0),
+        error.Usage => std.process.exit(1),
         error.Compile => std.process.exit(1),
         error.InitFailed => std.process.exit(1),
         error.InputFailed => std.process.exit(1),
@@ -376,6 +377,54 @@ fn compileForTestQuiet(alloc: Allocator, src: []const u8) !Compiled {
     var ctx = Ctx{ .alloc = alloc, .path = "test.wig", .quiet = true };
 
     return compileSource(&ctx, src);
+}
+
+test "cli separates help from missing input" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var ctx = Ctx{ .alloc = arena.allocator(), .path = "wig", .quiet = true };
+
+    const no_args = [_][:0]const u8{"wig"};
+    try std.testing.expectError(error.Usage, parseArgs(&ctx, &no_args));
+
+    const help_args = [_][:0]const u8{ "wig", "--help" };
+    const help = try parseArgs(&ctx, &help_args);
+    try std.testing.expectEqual(Command.help, help.command);
+}
+
+test "global initializers can use string and byte data constants" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\const LABEL = "HI";
+        \\const TILE = .{ 1, 2, };
+        \\const Pair = struct {
+        \\    first: i32,
+        \\    second: i32,
+        \\};
+        \\var label = LABEL;
+        \\var tile: i32 = TILE;
+        \\var labels: [2]i32 = .{ LABEL, TILE };
+        \\var pair: Pair = .{ .first = LABEL, .second = 3, };
+        \\var pairs: [2]Pair = .{
+        \\    .{ .first = "A", .second = 1, },
+        \\    .{ .first = LABEL, .second = 2, },
+        \\};
+        \\export fn f() i32 {
+        \\    return labels[0] + labels[1] + pair.first + pairs[0].first + pairs[1].first;
+        \\}
+    );
+
+    // Arrays and structs reserve memory before string and byte data is added.
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(global $gl_label (mut i32) (i32.const 32))") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(global $gl_tile (mut i32) (i32.const 35))") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 32) \"HI\\00\")") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 35) \"\\01\\02\\00\")") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 38) \"A\\00\")") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 0) \" \\00\\00\\00#\\00\\00\\00\")") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(data (i32.const 8) \" \\00\\00\\00\\03\\00\\00\\00\")") != null);
 }
 
 test "compiles control flow and signed division" {

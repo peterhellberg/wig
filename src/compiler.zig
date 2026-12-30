@@ -304,6 +304,15 @@ pub const Compiler = struct {
         };
     }
 
+    fn constValueI64(self: *Compiler, expr: *Expr) !i64 {
+        const value = try self.evalConstValue(expr);
+
+        return switch (value) {
+            .int => |v| v,
+            .data => |bytes| @intCast(try self.internString(bytes)),
+        };
+    }
+
     pub fn internString(self: *Compiler, bytes: []const u8) !u32 {
         if (self.strings.get(bytes)) |offset| return offset;
 
@@ -504,7 +513,7 @@ pub const Compiler = struct {
 
                 found = true;
 
-                const value = try self.constEval(fi.value);
+                const value = try self.constValueI64(fi.value);
                 const v32 = std.math.cast(i32, value) orelse return self.fail("field '{s}' does not fit in i32", .{f.name});
 
                 writeI32(data, at + @as(usize, f.offset), v32);
@@ -1204,7 +1213,8 @@ pub const Compiler = struct {
             }
         }
 
-        // Globals.
+        // Reserve all array/struct storage before initializers may intern
+        // string or byte-literal data.
         for (program) |*item| {
             switch (item.*) {
                 .global => |g| {
@@ -1243,26 +1253,43 @@ pub const Compiler = struct {
                         self.next_data += bytes;
 
                         try self.globals.put(g.name, .{ .kind = .array, .offset = offset, .len = len, .elem_size = elem_size, .struct_name = struct_name, .is_array = g.array_len != null });
+                    } else {
+                        const wat = try std.fmt.allocPrint(self.ctx.alloc, "$gl_{s}", .{g.name});
 
+                        try self.globals.put(g.name, .{ .kind = .global, .wat = wat, .typ = .i32 });
+                    }
+                },
+                else => {},
+            }
+        }
+
+        // Global initializers.
+        for (program) |*item| {
+            switch (item.*) {
+                .global => |g| {
+                    const sym = self.globals.get(g.name).?;
+
+                    if (sym.kind == .array) {
                         if (g.init) |initializer| {
+                            const bytes = @as(usize, sym.len) * @as(usize, sym.elem_size);
                             const data = try self.ctx.alloc.alloc(u8, bytes);
 
                             @memset(data, 0);
 
-                            if (struct_name) |sname| {
+                            if (sym.struct_name) |sname| {
                                 const info = self.structs.get(sname).?;
 
-                                if (g.array_len == null) {
+                                if (!sym.is_array) {
                                     try self.writeStruct(data, 0, info, initializer);
                                 } else {
                                     switch (initializer.*) {
                                         .bytes => |items| {
-                                            if (items.len != @as(usize, len)) {
-                                                return self.fail("array initializer needs {d} element(s), got {d}", .{ len, items.len });
+                                            if (items.len != @as(usize, sym.len)) {
+                                                return self.fail("array initializer needs {d} element(s), got {d}", .{ sym.len, items.len });
                                             }
 
                                             for (items, 0..) |element, idx| {
-                                                try self.writeStruct(data, idx * @as(usize, elem_size), info, element);
+                                                try self.writeStruct(data, idx * @as(usize, sym.elem_size), info, element);
                                             }
                                         },
                                         else => return self.fail("array of structs needs .{{ .{{ ... }}, ... }}", .{}),
@@ -1271,12 +1298,12 @@ pub const Compiler = struct {
                             } else {
                                 switch (initializer.*) {
                                     .bytes => |items| {
-                                        if (items.len != @as(usize, len)) {
-                                            return self.fail("array initializer needs {d} element(s), got {d}", .{ len, items.len });
+                                        if (items.len != @as(usize, sym.len)) {
+                                            return self.fail("array initializer needs {d} element(s), got {d}", .{ sym.len, items.len });
                                         }
 
                                         for (items, 0..) |element, idx| {
-                                            const value = try self.constEval(element);
+                                            const value = try self.constValueI64(element);
                                             const v32 = std.math.cast(i32, value) orelse return self.fail("array element {d} does not fit in i32", .{value});
 
                                             writeI32(data, idx * 4, v32);
@@ -1286,13 +1313,16 @@ pub const Compiler = struct {
                                 }
                             }
 
-                            try self.data.append(self.ctx.alloc, .{ .offset = offset, .bytes = data, .terminated = false });
+                            try self.data.append(self.ctx.alloc, .{ .offset = sym.offset, .bytes = data, .terminated = false });
                         }
                     } else {
-                        const value: i64 = if (g.init) |initializer| try self.constEval(initializer) else 0;
-                        const wat = try std.fmt.allocPrint(self.ctx.alloc, "$gl_{s}", .{g.name});
+                        const value: i64 = if (g.init) |initializer| blk: {
+                            const raw = try self.constValueI64(initializer);
+                            const v32 = std.math.cast(i32, raw) orelse return self.fail("global '{s}' does not fit in i32", .{g.name});
 
-                        try self.globals.put(g.name, .{ .kind = .global, .wat = wat, .typ = .i32 });
+                            break :blk @as(i64, v32);
+                        } else 0;
+
                         try self.global_defs.append(self.ctx.alloc, .{ .name = g.name, .value = value });
                     }
                 },

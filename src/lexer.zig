@@ -52,7 +52,11 @@ pub const Lexer = struct {
             }
 
             if (c == '/' and self.i + 1 < self.src.len and self.src[self.i + 1] == '/') {
+                const start = self.i;
+
                 while (self.i < self.src.len and self.src[self.i] != '\n') self.i += 1;
+
+                self.col += @intCast(self.i - start);
 
                 continue;
             }
@@ -248,6 +252,21 @@ test "rejects invalid hex escapes" {
     var lex = Lexer{ .ctx = &ctx, .src = "\"\\x4Z\"" };
 
     try std.testing.expectError(error.Compile, lex.tokenize());
+}
+
+test "line comments advance the column" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var ctx = Ctx{ .alloc = arena.allocator(), .path = "test.wig", .quiet = true };
+    var lex = Lexer{ .ctx = &ctx, .src = "x // comment" };
+
+    const toks = try lex.tokenize();
+
+    try std.testing.expectEqual(@as(u32, 1), toks[0].line);
+    try std.testing.expectEqual(@as(u32, 1), toks[0].col);
+    try std.testing.expect(toks[1].kind == .eof);
+    try std.testing.expectEqual(@as(u32, 13), toks[1].col);
 }
 
 test "tokenizes comments, numbers, symbols and strings" {

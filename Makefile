@@ -61,6 +61,8 @@ test: build
 	$(WIG) check examples/ember_moth.wig; \
 	$(WIG) check examples/tour.wig; \
 	$(WIG) check examples/smoke.wig; \
+	! $(WIG) >/dev/null 2>&1; \
+	$(WIG) --help >/dev/null 2>&1; \
 	$(WIG) init "$$tmp/init-demo" >/dev/null 2>&1; \
 	test -f "$$tmp/init-demo.wig"; \
 	$(WIG) check "$$tmp/init-demo.wig"; \
