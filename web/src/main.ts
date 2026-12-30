@@ -30,23 +30,33 @@ const terminalElement = document.getElementById("terminal");
 const statusElement = document.getElementById("status");
 const cartStatusElement = document.getElementById("cart-status");
 const screenElement = document.getElementById("screen");
-const fullscreenButton = document.getElementById("screen-fullscreen");
+const screenFullscreenButton = document.getElementById("screen-fullscreen");
+const terminalFullscreenButton = document.getElementById("terminal-fullscreen");
 const resetButton = document.getElementById("reset-files");
 let stopSaving: (() => Promise<void>) | undefined;
 
-if (document.fullscreenEnabled) {
-  fullscreenButton?.addEventListener("click", () => {
-    if (!(screenElement instanceof HTMLElement)) return;
+function addFullscreenButton(
+  button: HTMLElement | null,
+  target: HTMLElement | null,
+): void {
+  if (!document.fullscreenEnabled) {
+    button?.remove();
+    return;
+  }
 
-    if (document.fullscreenElement) {
+  button?.addEventListener("click", () => {
+    if (!target) return;
+
+    if (document.fullscreenElement === target) {
       void document.exitFullscreen();
     } else {
-      void screenElement.requestFullscreen().catch(() => {});
+      void target.requestFullscreen().catch(() => {});
     }
   });
-} else {
-  fullscreenButton?.remove();
 }
+
+addFullscreenButton(screenFullscreenButton, screenElement);
+addFullscreenButton(terminalFullscreenButton, terminalElement);
 
 // vex.js calls preventDefault() on pointerdown, which suppresses the
 // browser's default focus-on-click, so focus the canvas explicitly.
@@ -154,6 +164,12 @@ function reconcileComposition(data: string): string {
 }
 
 window.addEventListener("resize", () => fit.fit());
+document.addEventListener("fullscreenchange", () => {
+  requestAnimationFrame(() => {
+    fit.fit();
+    if (document.fullscreenElement === terminalElement) term.focus();
+  });
+});
 
 function setStatus(text: string): void {
   if (statusElement) statusElement.textContent = text;
