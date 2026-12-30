@@ -1,0 +1,65 @@
+// A tiny cart that declares its host API with extern functions instead of
+// using the built-in wex namespace. The default import module is "env".
+//
+//   # in the playground:
+//     wig extern.wig
+//     run extern.wasm
+//
+//   # natively:
+//     wig examples/extern.wig -o examples/extern.wasm
+//     wex examples/extern.wasm
+
+const SCREEN_W = 320;
+const SCREEN_H = 180;
+const LEFT = 0;
+const RIGHT = 1;
+const UP = 2;
+const DOWN = 3;
+const Z = 4;
+
+extern fn cls(color: i32) void;
+extern fn pset(x: i32, y: i32, color: i32) void;
+extern fn rect(x: i32, y: i32, w: i32, h: i32, color: i32) void;
+extern fn circ(x: i32, y: i32, r: i32, color: i32) void;
+extern fn text(s: i32, x: i32, y: i32, color: i32) void;
+extern fn btn(button: i32) i32;
+extern fn btnp(button: i32) i32;
+extern fn mx() i32;
+extern fn my() i32;
+
+var x: i32 = 160;
+var y: i32 = 90;
+var color: i32 = 10;
+
+export fn boot() void {
+    cls(0);
+}
+
+export fn update() void {
+    if (btn(LEFT) != 0) { x -= 2; }
+    if (btn(RIGHT) != 0) { x += 2; }
+    if (btn(UP) != 0) { y -= 2; }
+    if (btn(DOWN) != 0) { y += 2; }
+
+    if (x < 6) { x = 6; }
+    if (x > SCREEN_W - 6) { x = SCREEN_W - 6; }
+    if (y < 24) { y = 24; }
+    if (y > SCREEN_H - 6) { y = SCREEN_H - 6; }
+
+    if (btnp(Z) != 0) {
+        color += 1;
+        if (color > 14) { color = 1; }
+    }
+
+    cls(0);
+    rect(4, 4, SCREEN_W - 8, 1, 1);
+    text("EXTERN CART", 4, 8, 12);
+
+    var mxx = mx();
+    var myy = my();
+    rect(mxx - 3, myy, 7, 1, 5);
+    rect(mxx, myy - 3, 1, 7, 5);
+
+    circ(x, y, 6, color);
+    pset(x - 2, y - 2, 12);
+}

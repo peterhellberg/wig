@@ -164,6 +164,7 @@ See [`docs/WIG.md`](docs/WIG.md) for the full language specification.
 - [`examples/bounce.wig`](examples/bounce.wig) - a small bouncing-orb cart
 - [`examples/ember_moth.wig`](examples/ember_moth.wig) - a cozy campfire game
 - [`examples/tour.wig`](examples/tour.wig) - uses every wex builtin
+- [`examples/extern.wig`](examples/extern.wig) - declares its own host API with extern functions
 - [`examples/smoke.wig`](examples/smoke.wig) - a pure-Wig smoke test
 
 Compile the examples:

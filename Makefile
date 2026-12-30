@@ -59,6 +59,7 @@ test: build
 	trap 'rm -rf "$$tmp"' EXIT; \
 	$(WIG) check examples/bounce.wig; \
 	$(WIG) check examples/ember_moth.wig; \
+	$(WIG) check examples/extern.wig; \
 	$(WIG) check examples/tour.wig; \
 	$(WIG) check examples/smoke.wig; \
 	! $(WIG) >/dev/null 2>&1; \
