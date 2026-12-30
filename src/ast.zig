@@ -59,6 +59,7 @@ pub const FuncDecl = struct {
     body: ?Block,
     exported: bool,
     extern_: bool,
+    import_module: []const u8 = "env",
 };
 
 pub const Item = union(enum) {

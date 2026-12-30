@@ -130,6 +130,8 @@ Supported features include:
 - arithmetic, comparisons, short-circuiting `and`/`or`
 - string and byte literals (`"..."` and `.{ ... }`) stored in linear memory
 - fixed-size global arrays (`[N]i32`) and `i32`-field structs
+- host function imports with `extern fn` (default module `env`, or a custom
+  module name such as `extern "console" fn ...`)
 - the `wex` namespace for the host API and `std` math helpers
 
 > [!NOTE]

@@ -204,12 +204,19 @@ pub const Parser = struct {
                 try items.append(self.ctx.alloc, .{ .global = .{ .name = name, .init = init, .array_len = array_len, .elem = elem } });
             } else if (self.accept("export")) {
                 _ = try self.expect("fn");
-                try items.append(self.ctx.alloc, .{ .func = try self.parseFn(true, false) });
+                try items.append(self.ctx.alloc, .{ .func = try self.parseFn(true, false, "env") });
             } else if (self.accept("extern")) {
+                var import_module: []const u8 = "env";
+
+                if (self.peek(0).kind == .string) {
+                    import_module = self.peek(0).str;
+                    self.i += 1;
+                }
+
                 _ = try self.expect("fn");
-                try items.append(self.ctx.alloc, .{ .func = try self.parseFn(false, true) });
+                try items.append(self.ctx.alloc, .{ .func = try self.parseFn(false, true, import_module) });
             } else if (self.accept("fn")) {
-                try items.append(self.ctx.alloc, .{ .func = try self.parseFn(false, false) });
+                try items.append(self.ctx.alloc, .{ .func = try self.parseFn(false, false, "env") });
             } else {
                 const tok = self.peek(0);
 
@@ -220,7 +227,7 @@ pub const Parser = struct {
         return items.toOwnedSlice(self.ctx.alloc);
     }
 
-    pub fn parseFn(self: *Parser, export_: bool, extern_: bool) !FuncDecl {
+    pub fn parseFn(self: *Parser, export_: bool, extern_: bool, import_module: []const u8) !FuncDecl {
         const name = try self.expectIdent();
 
         _ = try self.expect("(");
@@ -254,7 +261,7 @@ pub const Parser = struct {
         if (extern_) {
             _ = try self.expect(";");
 
-            return .{ .name = name, .params = try params.toOwnedSlice(self.ctx.alloc), .ret = ret, .body = null, .exported = export_, .extern_ = true };
+            return .{ .name = name, .params = try params.toOwnedSlice(self.ctx.alloc), .ret = ret, .body = null, .exported = export_, .extern_ = true, .import_module = import_module };
         }
 
         const body = try self.parseBlock();

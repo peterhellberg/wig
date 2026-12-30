@@ -751,9 +751,18 @@ test "extern functions are imported when called" {
 
     const out = try compileForTest(arena.allocator(),
         \\extern fn tone(freq: i32) void;
-        \\export fn f() void { tone(440); }
+        \\extern "console" fn clear(color: i32) void;
+        \\extern fn unused() void;
+        \\export fn f() void {
+        \\    tone(440);
+        \\    clear(7);
+        \\}
     );
 
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "(import \"env\" \"tone\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "(import \"console\" \"clear\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "unused") == null);
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $ext_tone") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "call $ext_clear") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wasm, "console") != null);
 }

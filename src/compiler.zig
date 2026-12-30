@@ -1367,7 +1367,7 @@ pub const Compiler = struct {
                 .func => |f| {
                     if (!f.extern_ or !self.used_externs.contains(f.name)) continue;
 
-                    try appendFmt(&module, self.ctx.alloc, "  (import \"env\" \"{s}\" (func $ext_{s}", .{ f.name, f.name });
+                    try appendFmt(&module, self.ctx.alloc, "  (import \"{s}\" \"{s}\" (func $ext_{s}", .{ f.import_module, f.name, f.name });
 
                     for (f.params) |_| try module.appendSlice(self.ctx.alloc, " (param i32)");
 
@@ -1521,6 +1521,7 @@ pub const Compiler = struct {
         const alloc = self.ctx.alloc;
 
         const ImportFunc = struct {
+            module: []const u8,
             name: []const u8,
             params: u32,
             ret: Type,
@@ -1533,6 +1534,7 @@ pub const Compiler = struct {
             if (!self.used_imports.contains(b.name)) continue;
 
             try imports.append(alloc, .{
+                .module = "env",
                 .name = b.name,
                 .params = @intCast(b.params.len),
                 .ret = b.ret,
@@ -1546,6 +1548,7 @@ pub const Compiler = struct {
                     if (!f.extern_ or !self.used_externs.contains(f.name)) continue;
 
                     try imports.append(alloc, .{
+                        .module = f.import_module,
                         .name = f.name,
                         .params = @intCast(f.params.len),
                         .ret = f.ret,
@@ -1641,7 +1644,7 @@ pub const Compiler = struct {
             try appendU32Leb(&payload, alloc, @intCast(imports.items.len));
 
             for (imports.items, 0..) |imp, idx| {
-                try appendName(&payload, alloc, "env");
+                try appendName(&payload, alloc, imp.module);
                 try appendName(&payload, alloc, imp.name);
                 try payload.append(alloc, 0x00); // function
                 try appendU32Leb(&payload, alloc, type_of.items[idx]);

@@ -211,13 +211,20 @@ export fn update() void { }
 
 ```wig
 extern fn tone(freq: i32, duration: i32, volume: i32, flags: i32) void;
+extern "console" fn clear(color: i32) void;
 ```
 
 An `extern fn` declares a host import from WebAssembly module `"env"` with the
 source name as the import field. It has no body and ends with `;`. The import is
 only emitted if the function is actually called.
 
-The standard wex API is already built in, so carts do not need to declare it.
+An optional module string before `fn` selects another WebAssembly import
+module, as in `extern "console" fn clear(...)`. This lets a cart declare the host
+API of a fantasy console other than wex and call those functions directly. The
+import field is still the declared function name.
+
+The standard wex API is already built in, so wex carts do not need to declare
+it.
 
 ## 5. Statements
 
@@ -498,7 +505,7 @@ global_type = value_type | "[" expr "]" value_type ;
 value_type  = type | IDENT ;
 
 function    = [ "export" ] "fn" IDENT "(" [ params ] ")" [ result ] block
-            | "extern" "fn" IDENT "(" [ params ] ")" [ result ] ";" ;
+            | "extern" [ STRING ] "fn" IDENT "(" [ params ] ")" [ result ] ";" ;
 params      = param { "," param } ;
 param       = IDENT ":" type ;
 result      = ":" type | type ;
