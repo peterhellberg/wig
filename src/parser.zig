@@ -394,14 +394,14 @@ pub const Parser = struct {
         if (std.mem.eql(u8, self.peek(j).text, "[")) {
             var depth: i32 = 0;
 
-            while (j < 256) : (j += 1) {
-                const text = self.peek(j).text;
+            while (true) : (j += 1) {
+                const tok = self.peek(j);
 
-                if (text.len == 0) return false;
+                if (tok.kind == .eof) return false;
 
-                if (std.mem.eql(u8, text, "[")) depth += 1;
+                if (std.mem.eql(u8, tok.text, "[")) depth += 1;
 
-                if (std.mem.eql(u8, text, "]")) {
+                if (std.mem.eql(u8, tok.text, "]")) {
                     depth -= 1;
 
                     if (depth == 0) {
@@ -411,8 +411,6 @@ pub const Parser = struct {
                     }
                 }
             }
-
-            if (depth != 0) return false;
         }
 
         if (std.mem.eql(u8, self.peek(j).text, ".")) {

@@ -196,10 +196,14 @@ pub const Lexer = struct {
                     '\\' => try buf.append(self.ctx.alloc, 92),
                     '"' => try buf.append(self.ctx.alloc, 34),
                     'x' => {
-                        if (self.i + 2 >= self.src.len) break;
+                        if (self.i + 2 >= self.src.len) {
+                            return self.ctx.fail(.{ .kind = .string, .text = "", .line = start_line, .col = start_col }, "expected two hex digits after \\x", .{});
+                        }
 
-                        const hi = hexVal(self.src[self.i + 1]) orelse break;
-                        const lo = hexVal(self.src[self.i + 2]) orelse break;
+                        const hi = hexVal(self.src[self.i + 1]) orelse
+                            return self.ctx.fail(.{ .kind = .string, .text = "", .line = start_line, .col = start_col }, "expected two hex digits after \\x", .{});
+                        const lo = hexVal(self.src[self.i + 2]) orelse
+                            return self.ctx.fail(.{ .kind = .string, .text = "", .line = start_line, .col = start_col }, "expected two hex digits after \\x", .{});
 
                         try buf.append(self.ctx.alloc, hi * 16 + lo);
 
@@ -234,6 +238,16 @@ fn hexVal(c: u8) ?u8 {
         'A'...'F' => c - 'A' + 10,
         else => null,
     };
+}
+
+test "rejects invalid hex escapes" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var ctx = Ctx{ .alloc = arena.allocator(), .path = "test.wig", .quiet = true };
+    var lex = Lexer{ .ctx = &ctx, .src = "\"\\x4Z\"" };
+
+    try std.testing.expectError(error.Compile, lex.tokenize());
 }
 
 test "tokenizes comments, numbers, symbols and strings" {

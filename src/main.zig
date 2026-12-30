@@ -260,7 +260,7 @@ fn run(init: std.process.Init) !void {
     const io = init.io;
     const args = try init.minimal.args.toSlice(alloc);
 
-    var ctx = Ctx{ .alloc = alloc, .path = if (args.len > 1) args[1] else "wig" };
+    var ctx = Ctx{ .alloc = alloc, .path = "wig" };
 
     const opts = parseArgs(&ctx, args) catch |err| switch (err) {
         error.Usage => return,
@@ -368,6 +368,12 @@ pub fn main(init: std.process.Init) void {
 
 fn compileForTest(alloc: Allocator, src: []const u8) !Compiled {
     var ctx = Ctx{ .alloc = alloc, .path = "test.wig" };
+
+    return compileSource(&ctx, src);
+}
+
+fn compileForTestQuiet(alloc: Allocator, src: []const u8) !Compiled {
+    var ctx = Ctx{ .alloc = alloc, .path = "test.wig", .quiet = true };
 
     return compileSource(&ctx, src);
 }
@@ -514,6 +520,57 @@ test "i32 literal and constant edge cases" {
     );
 
     try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.const -2147483648") != null);
+}
+
+test "constant arithmetic wraps like i32" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\const A = 2147483647 + 1;
+        \\const B = A < 0;
+        \\export fn f() i32 { return A + B; }
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.const -2147483648") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.const 1") != null);
+}
+
+test "constant division overflow is a compile error" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    try std.testing.expectError(error.Compile, compileForTestQuiet(arena.allocator(),
+        \\const A = (-2147483648) / -1;
+        \\export fn f() i32 { return A; }
+    ));
+}
+
+test "local initializer sees the shadowed outer name" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\var x: i32 = 5;
+        \\export fn f() i32 {
+        \\    var x: i32 = x * 2;
+        \\    return x;
+        \\}
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "global.get $gl_x") != null);
+}
+
+test "indexed assignment accepts string tokens in the index" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const out = try compileForTest(arena.allocator(),
+        \\var a: [400]i32;
+        \\export fn f() void { a["x"] = 1; }
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, out.wat, "i32.store") != null);
 }
 
 test "std math helpers compile inline" {

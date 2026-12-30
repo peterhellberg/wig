@@ -15,14 +15,17 @@ pub const Token = struct {
 pub const Ctx = struct {
     alloc: Allocator,
     path: []const u8,
+    quiet: bool = false,
 
     pub fn fail(self: *Ctx, tok: ?Token, comptime fmt: []const u8, args: anytype) error{Compile} {
         const msg: []const u8 = std.fmt.allocPrint(self.alloc, fmt, args) catch "out of memory";
 
-        if (tok) |t| {
-            std.debug.print("{s}:{d}:{d}: error: {s}\n", .{ self.path, t.line, t.col, msg });
-        } else {
-            std.debug.print("{s}: error: {s}\n", .{ self.path, msg });
+        if (!self.quiet) {
+            if (tok) |t| {
+                std.debug.print("{s}:{d}:{d}: error: {s}\n", .{ self.path, t.line, t.col, msg });
+            } else {
+                std.debug.print("{s}: error: {s}\n", .{ self.path, msg });
+            }
         }
 
         return error.Compile;

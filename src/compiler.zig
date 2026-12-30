@@ -181,6 +181,10 @@ pub const Compiler = struct {
         _ = self.scopes.pop();
     }
 
+    fn constI32(self: *Compiler, value: i64) !i32 {
+        return std.math.cast(i32, value) orelse self.fail("integer {d} does not fit in i32", .{value});
+    }
+
     pub fn constEval(self: *Compiler, expr: *Expr) !i64 {
         return switch (expr.*) {
             .int => |v| v,
@@ -201,37 +205,60 @@ pub const Compiler = struct {
                 return self.fail("constant expression cannot use '{s}'", .{name});
             },
             .unary => |u| blk: {
-                const v = try self.constEval(u.expr);
+                if (u.op == .neg) {
+                    switch (u.expr.*) {
+                        .int => |literal| {
+                            const negated, const overflow = @subWithOverflow(@as(i64, 0), literal);
 
-                break :blk switch (u.op) {
-                    .neg => -v,
+                            if (overflow != 0) return self.fail("integer literal is too large", .{});
+
+                            break :blk @as(i64, try self.constI32(negated));
+                        },
+                        else => {},
+                    }
+                }
+
+                const v = try self.constI32(try self.constEval(u.expr));
+
+                break :blk @as(i64, switch (u.op) {
+                    .neg => 0 -% v,
                     .not => if (v != 0) 0 else 1,
-                };
+                });
             },
             .binary => |b| blk: {
-                const a = try self.constEval(b.left);
+                // Match runtime i32 arithmetic and short-circuiting.
+                const a = try self.constI32(try self.constEval(b.left));
 
-                // Match runtime short-circuiting, so 0 and (1 / 0) is 0.
                 if (b.op == .and_) {
                     if (a == 0) break :blk 0;
 
-                    break :blk if ((try self.constEval(b.right)) != 0) 1 else 0;
+                    break :blk if ((try self.constI32(try self.constEval(b.right))) != 0) 1 else 0;
                 }
 
                 if (b.op == .or_) {
                     if (a != 0) break :blk 1;
 
-                    break :blk if ((try self.constEval(b.right)) != 0) 1 else 0;
+                    break :blk if ((try self.constI32(try self.constEval(b.right))) != 0) 1 else 0;
                 }
 
-                const c = try self.constEval(b.right);
+                const c = try self.constI32(try self.constEval(b.right));
 
-                break :blk switch (b.op) {
-                    .add => a + c,
-                    .sub => a - c,
-                    .mul => a * c,
-                    .div => if (c == 0) return self.fail("division by zero in constant expression", .{}) else @divTrunc(a, c),
-                    .mod => if (c == 0) return self.fail("division by zero in constant expression", .{}) else @rem(a, c),
+                break :blk @as(i64, switch (b.op) {
+                    .add => a +% c,
+                    .sub => a -% c,
+                    .mul => a *% c,
+                    .div => if (c == 0)
+                        return self.fail("division by zero in constant expression", .{})
+                    else if (a == std.math.minInt(i32) and c == -1)
+                        return self.fail("division overflow in constant expression", .{})
+                    else
+                        @divTrunc(a, c),
+                    .mod => if (c == 0)
+                        return self.fail("division by zero in constant expression", .{})
+                    else if (a == std.math.minInt(i32) and c == -1)
+                        0
+                    else
+                        @rem(a, c),
                     .eq => if (a == c) 1 else 0,
                     .ne => if (a != c) 1 else 0,
                     .lt => if (a < c) 1 else 0,
@@ -239,7 +266,7 @@ pub const Compiler = struct {
                     .gt => if (a > c) 1 else 0,
                     .ge => if (a >= c) 1 else 0,
                     .and_, .or_ => unreachable,
-                };
+                });
             },
             else => self.fail("expected a constant expression", .{}),
         };
@@ -299,7 +326,11 @@ pub const Compiler = struct {
             .ident => |name| blk: {
                 const sym = try self.resolve(name);
 
-                if (sym.kind == .array) return self.fail("array '{s}' needs an index", .{name});
+                if (sym.kind == .array) {
+                    if (sym.is_array) return self.fail("array '{s}' needs an index", .{name});
+
+                    return self.fail("struct '{s}' needs a field", .{name});
+                }
 
                 break :blk sym.typ;
             },
@@ -549,7 +580,7 @@ pub const Compiler = struct {
             .index => |ix| {
                 const base = try self.resolve(ix.base);
 
-                if (base.kind != .array) return self.fail("'{s}' is not an array", .{ix.base});
+                if (base.kind != .array or !base.is_array) return self.fail("'{s}' is not an array", .{ix.base});
 
                 if (base.struct_name != null) return self.fail("'{s}' is an array of structs; use a field", .{ix.base});
 
@@ -914,7 +945,9 @@ pub const Compiler = struct {
 
                 try self.locals.append(self.ctx.alloc, wat);
 
-                try self.declare(v.name, .{ .kind = .local, .wat = wat, .typ = .i32 });
+                const scope = &self.scopes.items[self.scopes.items.len - 1];
+
+                if (scope.contains(v.name)) return self.fail("'{s}' is already declared in this scope", .{v.name});
 
                 if (v.init) |initializer| {
                     if (try self.exprType(initializer) == .void) return self.fail("cannot assign void to '{s}'", .{v.name});
@@ -924,6 +957,8 @@ pub const Compiler = struct {
                     try self.line("i32.const 0", .{});
                 }
 
+                // Declare after the initializer so it resolves any shadowed name.
+                try self.declare(v.name, .{ .kind = .local, .wat = wat, .typ = .i32 });
                 try self.line("local.set {s}", .{wat});
             },
             .assign => |a| {
@@ -935,7 +970,11 @@ pub const Compiler = struct {
 
                     if (sym.kind == .constant) return self.fail("cannot assign to constant '{s}'", .{name});
 
-                    if (sym.kind == .array) return self.fail("array '{s}' needs an index", .{name});
+                    if (sym.kind == .array) {
+                        if (sym.is_array) return self.fail("array '{s}' needs an index", .{name});
+
+                        return self.fail("struct '{s}' needs a field", .{name});
+                    }
 
                     if (a.op == .set) {
                         try self.emitExpr(a.value);
@@ -963,7 +1002,7 @@ pub const Compiler = struct {
                 } else {
                     const sym = try self.resolve(a.target.base);
 
-                    if (sym.kind != .array) return self.fail("'{s}' is not an array", .{a.target.base});
+                    if (sym.kind != .array or !sym.is_array) return self.fail("'{s}' is not an array", .{a.target.base});
 
                     if (sym.struct_name != null) return self.fail("'{s}' is an array of structs; assign a field", .{a.target.base});
 
